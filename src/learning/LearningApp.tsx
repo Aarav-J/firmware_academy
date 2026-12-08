@@ -9,6 +9,9 @@ import { HardwareDiagramView } from './hardware-diagrams';
 import { PaneDivider } from './PaneDivider';
 import { Landing } from './Landing';
 import { LearnerHome } from './LearnerHome';
+import { SignInPrompt } from './SignInPrompt';
+import { LessonPreview } from './LessonPreview';
+import { LocalMigrationNotice, useLocalMigrationNotice } from './LocalMigrationNotice';
 import { ProjectsHome } from './ProjectsHome';
 import { findProject, touchProject } from './projects';
 import type { SavedProject } from './projects';
@@ -78,10 +81,19 @@ export default function LearningApp() {
   const [authLoading, setAuthLoading] = useState(supabaseConfigured);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [promptDismissed, setPromptDismissed] = useState(false);
+  const [promptRequested, setPromptRequested] = useState(false);
+  const [previewLessonId, setPreviewLessonId] = useState<string | null>(null);
+  const migrationNotice = useLocalMigrationNotice(!!authUser);
   const headingRef = useRef<HTMLDivElement>(null);
   const outlineRef = useRef<HTMLElement>(null);
   const outlineButton = useRef<HTMLButtonElement>(null);
-  const lesson = route.view === 'lesson' ? lessons.find(item => item.id === route.lessonId)! : null;
+  const requestedLesson = route.view === 'lesson' ? lessons.find(item => item.id === route.lessonId)! : null;
+  const lesson = authUser ? requestedLesson : null;
+  const requiresAccount = route.view === 'lesson' || route.view === 'projects' || route.view === 'project' || route.view === 'home';
+  const signedOutProtected = requiresAccount && !authLoading && !authUser;
+  const preview = signedOutProtected && requestedLesson && previewLessonId === requestedLesson.id;
+  const showPrompt = signedOutProtected && !promptDismissed && (!preview || promptRequested);
   const unit = lesson ? arduinoCourse.units.find(item => item.lessons.includes(lesson)) : undefined;
   const step = lesson && route.view === 'lesson' ? lesson.steps.find(item => item.id === route.stepId) ?? lesson.steps[0] : null;
   const complete = lesson && route.view === 'lesson' && route.stepId === 'complete' && lessonComplete(lesson, progress);
@@ -106,7 +118,7 @@ export default function LearningApp() {
   }, []);
 
   useEffect(() => {
-    const update = () => { setRoute(currentRoute()); setOutlineOpen(false); };
+    const update = () => { setRoute(currentRoute()); setOutlineOpen(false); setPromptDismissed(false); setPromptRequested(false); };
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
   }, []);
@@ -122,9 +134,11 @@ export default function LearningApp() {
   }, [dark]);
 
   useEffect(() => {
+    // Preserve the legacy migration source for signed-in users; guests still save locally.
+    if (authUser) return;
     try { localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress)); setStorageError(false); }
     catch { setStorageError(true); }
-  }, [progress]);
+  }, [progress, authUser]);
 
   useEffect(() => {
     if (!lesson || !step || complete) return;
@@ -152,7 +166,7 @@ export default function LearningApp() {
 
   function go(hash: string) {
     setOutlineOpen(false);
-    if (location.hash === hash) setRoute(currentRoute());
+    if (location.hash === hash) { setRoute(currentRoute()); setPromptDismissed(false); }
     else location.hash = hash;
   }
 
@@ -187,7 +201,7 @@ export default function LearningApp() {
   const localXp = calculateLocalXp(progress.completedSteps, progress.predictions);
   const activeLesson = lessons.find(item => item.id === progress.lessonId) ?? null;
   const activeStepId = activeLesson ? resumeStep(activeLesson, progress) : null;
-  const activeLessonLink = activeLesson && progress.completedSteps.length > 0 ? { href: `#/learn/${activeLesson.id}/${activeStepId}`, label: activeLesson.title, title: `Resume ${activeLesson.title}` } : null;
+  const activeLessonLink = authUser && activeLesson && progress.completedSteps.length > 0 ? { href: `#/learn/${activeLesson.id}/${activeStepId}`, label: activeLesson.title, title: `Resume ${activeLesson.title}` } : null;
   const themeButton = <button className="icon-button academy-theme" onClick={() => setDark(value => !value)} aria-label={`Switch to ${dark ? 'light' : 'dark'} theme`} title={`Switch to ${dark ? 'light' : 'dark'} theme`}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button>;
   const authMenu = <AuthMenu user={authUser} loading={authLoading} error={authError} onError={setAuthError} completedLessons={completedLessonCount} totalLessons={lessons.length} xp={localXp} />;
 
@@ -212,17 +226,21 @@ export default function LearningApp() {
       ) : route.view === 'landing' ? null : (
         <header className="academy-header">
           <a className="academy-wordmark" href={authUser ? '#/home' : '#/'} aria-label="Firmware Academy home"><span className="academy-diamond" aria-hidden="true" /><strong>firmware<span>/academy</span></strong></a>
-          <nav aria-label="Main navigation" className="academy-navigation">{authUser && <a href="#/home" aria-current={route.view === 'home' ? 'page' : undefined}><Lightbulb size={17} />Home</a>}{activeLessonLink && <a href={activeLessonLink.href} aria-current={route.view === 'lesson' ? 'page' : undefined} title={activeLessonLink.title}><BookOpen size={17} /><span className="academy-nav-label">{activeLessonLink.label}</span></a>}<a href="#/projects" aria-current={route.view === 'projects' || route.view === 'project' ? 'page' : undefined}><Code size={17} />Projects</a></nav>
+          <nav aria-label="Main navigation" className="academy-navigation">{authUser && <a href="#/home" aria-current={route.view === 'home' ? 'page' : undefined}><Lightbulb size={17} />Home</a>}{activeLessonLink && <a href={activeLessonLink.href} aria-current={route.view === 'lesson' ? 'page' : undefined} title={activeLessonLink.title}><BookOpen size={17} /><span className="academy-nav-label">{activeLessonLink.label}</span></a>}<a href="#/course" aria-current={route.view === 'course' ? 'page' : undefined}><BookOpen size={17} />Learn</a><a href="#/projects" aria-current={route.view === 'projects' || route.view === 'project' ? 'page' : undefined}><Code size={17} />Projects</a></nav>
           {themeButton}
           {authMenu}
         </header>
       )}
       {storageError && <div className="academy-storage-notice" role="status">Browser storage is unavailable. You can keep learning, but progress and code may not survive a reload.</div>}
       {route.view === 'landing' && <Landing dark={dark} onToggleTheme={() => setDark(value => !value)} />}
-      {route.view === 'home' && <LearnerHome course={arduinoCourse} progress={progress} xp={localXp} completedLessons={completedLessonCount} onContinueLesson={(selected, stepId) => go(`#/learn/${selected.id}/${stepId}`)} onOpenCourse={() => go('#/course')} onOpenProject={id => go(`#/projects/${id}`)} onNewProject={() => go('#/projects')} displayName={displayName(authUser)} />}
-      {route.view === 'course' && <main id="academy-content" className="academy-course" ref={headingRef} tabIndex={-1}><CourseTimeline course={arduinoCourse} progress={progress} onOpenLesson={openLesson} /></main>}
-      {route.view === 'projects' && <main id="academy-content" className="academy-projects" ref={headingRef} tabIndex={-1}><ProjectsHome onOpen={id => go(`#/projects/${id}`)} /></main>}
-      {route.view === 'project' && <ProjectWorkbenchRoute projectId={route.projectId} dark={dark} onMissing={() => go('#/projects')} />}
+      {authLoading && requiresAccount && <main id="academy-content" className="academy-gate-status" role="status">Checking your account…</main>}
+      {signedOutProtected && !preview && <div className="academy-gate-status"><span>Sign in to start lessons, build projects, and use the simulator. The course outline is open to everyone.</span><button className="primary-button" onClick={() => setPromptDismissed(false)}>Sign in to start</button></div>}
+      {showPrompt && <SignInPrompt destination={location.hash} onClose={() => { setPromptDismissed(true); setPromptRequested(false); }} onPreview={requestedLesson ? () => { setPreviewLessonId(requestedLesson.id); setPromptRequested(false); } : undefined} />}
+      {preview && requestedLesson && route.view === 'lesson' && <LessonPreview lesson={requestedLesson} stepId={route.stepId} onStep={stepId => go(`#/learn/${requestedLesson.id}/${stepId}`)} onSignIn={() => { setPromptDismissed(false); setPromptRequested(true); }} />}
+      {route.view === 'home' && authUser && <LearnerHome notice={migrationNotice.pending ? <LocalMigrationNotice onDismiss={migrationNotice.dismiss} /> : undefined} course={arduinoCourse} progress={progress} xp={localXp} completedLessons={completedLessonCount} onContinueLesson={(selected, stepId) => go(`#/learn/${selected.id}/${stepId}`)} onOpenCourse={() => go('#/course')} onOpenProject={id => go(`#/projects/${id}`)} onNewProject={() => go('#/projects')} displayName={displayName(authUser)} />}
+      {(route.view === 'course' || (signedOutProtected && !preview)) && <main id="academy-content" className="academy-course" ref={headingRef} tabIndex={-1}><CourseTimeline course={arduinoCourse} progress={progress} onOpenLesson={openLesson} signedOut={!authUser} /></main>}
+      {route.view === 'projects' && authUser && <main id="academy-content" className="academy-projects" ref={headingRef} tabIndex={-1}><ProjectsHome onOpen={id => go(`#/projects/${id}`)} /></main>}
+      {route.view === 'project' && authUser && <ProjectWorkbenchRoute projectId={route.projectId} dark={dark} onMissing={() => go('#/projects')} />}
       {lesson && step && <>
         {outlineOpen && <nav ref={outlineRef} id="academy-outline" className="academy-outline" aria-label="Lesson outline"><div><strong>{unit?.title}</strong><button className="icon-button" aria-label="Close course outline" onClick={() => { setOutlineOpen(false); outlineButton.current?.focus(); }}><X size={18} /></button></div>{unit?.lessons.map(item => <div className="academy-outline-lesson" key={item.id}><button onClick={() => openLesson(item.id)} aria-current={item.id === lesson.id ? 'page' : undefined}>{lessonComplete(item, progress) ? <CheckCircle size={18} /> : <BookOpen size={18} />}{item.title}</button>{item.id === lesson.id && item.steps.map(part => <button className="academy-outline-step" key={part.id} onClick={() => go(`#/learn/${item.id}/${part.id}`)} aria-current={part.id === step.id && !complete ? 'step' : undefined}>{progress.completedSteps.includes(stepKey(item.id, part.id)) ? <CheckCircle size={14} /> : <span className="academy-step-dot" />}{part.title}</button>)}</div>)}<a href="#/course">View full course roadmap <ArrowRight size={16} /></a><a href="#/projects">Open Projects <Code size={16} /></a></nav>}
         {complete ? <main id="academy-content" className="academy-completion" ref={headingRef} tabIndex={-1}><CheckCircle size={52} weight="duotone" /><p>Lesson complete</p><h1>{lesson.title}</h1><p>{lesson.description}</p><div className="academy-completion-summary"><strong>You worked through the whole loop.</strong><span>{lesson.steps.some(part => part.kind === 'exercise') ? 'Learned the concept, explored the model, made a prediction, and checked real firmware output.' : 'Learned the concept, explored the model, made a prediction, and checked your circuit and reasoning.'}</span></div><button className="primary-button" onClick={() => nextLesson ? openLesson(nextLesson.id) : go('#/course')}>{nextLesson ? `Next: ${nextLesson.title}` : 'Back to course'}<ArrowRight size={17} /></button><button className="text-button" onClick={() => go(`#/learn/${lesson.id}/${lesson.steps[0].id}`)}>Review this lesson</button></main>
@@ -267,7 +285,7 @@ function AuthMenu({ user, loading, error, onError, completedLessons, totalLesson
     <span className="academy-avatar-shell">{avatar ? <img src={avatar} alt="" /> : <UserCircle size={26} />}</span>
   </summary>;
   if (!supabaseConfigured) {
-    return <details className="academy-auth-menu">{statusSummary}<div className="academy-auth-panel"><p>Guest mode is active. Add Supabase env vars to enable GitHub and Google login.</p></div></details>;
+    return <details className="academy-auth-menu">{statusSummary}<div className="academy-auth-panel"><p>Sign-in is not configured on this instance. You can browse the course and open read-only lesson previews.</p></div></details>;
   }
   return <details className="academy-auth-menu">
     {statusSummary}
@@ -277,7 +295,7 @@ function AuthMenu({ user, loading, error, onError, completedLessons, totalLesson
         <p><strong>{completedLessons}/{totalLessons}</strong> lessons complete · <strong>{xp.toLocaleString()} XP</strong> earned locally. Cloud sync comes next.</p>
         <button className="secondary-button" disabled={busy} onClick={() => run(signOut)}><SignOut size={16} />Sign out</button>
       </> : <>
-        <p>You have <strong>{xp.toLocaleString()} local XP</strong>. Keep learning as a guest, or sign in to prepare for cloud progress sync.</p>
+        <p>Sign in to start lessons, build projects, and keep your progress with your account. The course outline and read-only previews are open to everyone.</p>
         <button className="secondary-button" disabled={busy || loading} onClick={() => run(() => signInWithProvider('github'))}><GithubLogo size={16} />Continue with GitHub</button>
         <button className="secondary-button" disabled={busy || loading} onClick={() => run(() => signInWithProvider('google'))}><GoogleLogo size={16} />Continue with Google</button>
       </>}
