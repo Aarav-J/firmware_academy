@@ -52,7 +52,7 @@ export const talkToAnotherDeviceUnit: CourseUnit = {
           title: 'Add a small command interface',
           paragraphs: [
             'Read incoming Serial bytes and control D13 with them: receiving the byte \'1\' should turn D13 HIGH, receiving \'0\' should turn it LOW. Invalid or unrecognized bytes should be ignored.',
-            'Use the two command buttons below the board to send real bytes into the simulated chip\'s receiver.',
+            'Open the Serial monitor panel and use its two command buttons to send real bytes into the simulated chip\'s receiver.',
           ],
           starterCode: `void setup() {
   Serial.begin(9600);

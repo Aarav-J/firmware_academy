@@ -44,6 +44,8 @@ export function serialTimestamp(timeUs: number): string {
   return `[${(timeUs / 1_000_000).toFixed(3)} s]`;
 }
 
+/** Format the UTF-8 re-encoding of already-decoded text as hex, not guaranteed original wire bytes.
+ * Byte sequences that could not be decoded upstream are unrecoverable here. */
 export function serialHex(text: string): string {
   return Array.from(new TextEncoder().encode(text), byte => byte.toString(16).toUpperCase().padStart(2, '0')).join(' ');
 }
@@ -51,6 +53,9 @@ export function serialHex(text: string): string {
 export const SERIAL_LINE_ENDINGS = { None: '', NL: '\n', CR: '\r', 'CR+NL': '\r\n' } as const;
 export type SerialLineEnding = keyof typeof SERIAL_LINE_ENDINGS;
 
+/** Export decoded text as a timestamped log or its UTF-8 re-encoding as binary.
+ * Binary output is not guaranteed to preserve original wire bytes; byte sequences
+ * that could not be decoded upstream are unrecoverable here. */
 export function serialDownload(lines: readonly SerialLine[], format: 'log' | 'bin'): { blob: Blob; filename: string } {
   if (format === 'bin') {
     return { blob: new Blob([new TextEncoder().encode(lines.map(line => line.text).join(''))], { type: 'application/octet-stream' }), filename: 'serial-monitor.bin' };
