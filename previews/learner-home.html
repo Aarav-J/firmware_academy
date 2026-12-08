@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>firmware/academy — home preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --surface: #1C1F26;
+    --surface-raised: #1A1D24;
+    --surface-sunken: #121417;
+    --text: #ECEEF2;
+    --muted: #9AA3B0;
+    --faint: #6a7280;
+    --border: #33373F;
+    --border-strong: #454a55;
+    --accent: #A78BFA;
+    --accent-soft: rgba(167,139,250,.12);
+    --accent-line: rgba(167,139,250,.35);
+    --lime: #c8f263;
+    --coral: #fa6272;
+    --amber: #e9b14c;
+    --success: #a8c96a;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 11px;
+    --code-font: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+    font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    color: var(--text);
+    background: var(--surface-sunken);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; background: var(--surface-sunken); }
+  a { color: inherit; text-decoration: none; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  summary { list-style: none; cursor: pointer; }
+  summary::-webkit-details-marker { display: none; }
+
+  /* ---------- Top bar ---------- */
+  .topbar { height: 65px; display: flex; align-items: center; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--border); background: var(--surface-sunken); position: sticky; top: 0; z-index: 10; }
+  .wordmark { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -1px; }
+  .wordmark b { font-size: 21px; font-weight: 700; }
+  .wordmark b span { color: var(--muted); font-weight: 500; }
+  .diamond { width: 10px; height: 10px; border: 2px solid var(--accent); transform: rotate(45deg); }
+  .nav { display: inline-flex; align-items: center; gap: 2px; padding: 4px; background: var(--surface-raised); border-radius: 999px; }
+  .nav a { height: 30px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 500; }
+  .nav a[aria-current] { color: var(--text); background: var(--surface); }
+  .right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+  .xp { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--coral); color: #fff; font: 700 12px/1 var(--code-font); letter-spacing: .02em; }
+  .avatar { width: 32px; height: 32px; border-radius: 999px; border: 2px solid var(--lime); background: var(--surface-raised); display: inline-grid; place-items: center; font: 700 12px/1 var(--code-font); color: var(--text); }
+
+  /* ---------- Layout ---------- */
+  main { max-width: 1200px; margin: 0 auto; padding: 44px 32px 96px; display: grid; grid-template-columns: minmax(0,1fr) 320px; gap: 28px; }
+  @media (max-width: 1040px) { main { grid-template-columns: 1fr; } }
+
+  /* ---------- Hello ---------- */
+  .hello { grid-column: 1 / -1; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 20px; margin-bottom: 4px; }
+  .hello h1 { font-size: clamp(26px, 3vw, 34px); letter-spacing: -.02em; margin: 0; font-weight: 600; }
+  .hello p { margin: 0; color: var(--muted); font-size: 13px; }
+  .eyebrow { display: inline-flex; gap: 8px; align-items: center; font: 600 11px/1 var(--code-font); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 10px; }
+  .eyebrow .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+
+  /* ---------- Continue hero ---------- */
+  .continue { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); padding: 22px 24px; display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+  .continue .info { min-width: 0; flex: 1 1 320px; }
+  .continue h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  .continue h2 span { color: var(--muted); font-weight: 500; }
+  .continue small { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .cta { display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 18px; border-radius: var(--radius-md); background: var(--accent); color: #121417; font-weight: 600; font-size: 13px; border: 1px solid var(--accent); }
+  .cta.ghost { background: transparent; color: var(--text); border: 1px solid var(--border-strong); }
+  .cta:hover { filter: brightness(.95); }
+  .cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ---------- Sections ---------- */
+  .section { margin-top: 32px; }
+  .section header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; gap: 12px; }
+  .section h3 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+  .section header a { color: var(--muted); font-size: 12px; }
+  .section header a:hover { color: var(--text); }
+
+  /* ---------- Course continue list ---------- */
+  .list { display: grid; gap: 8px; }
+  .row { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); padding: 14px 16px; display: grid; grid-template-columns: 110px minmax(0, 1fr) auto auto; gap: 16px; align-items: center; }
+  .row .env { font: 600 11px/1 var(--code-font); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+  .row .title { font-size: 14px; font-weight: 600; }
+  .row .title small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; margin-top: 3px; }
+  .row .bar { width: 140px; height: 4px; background: var(--surface-raised); border-radius: 999px; overflow: hidden; }
+  .row .bar span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+  .row .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-md); background: var(--surface-raised); border: 1px solid var(--border-strong); color: var(--text); font-size: 12px; font-weight: 600; }
+  .row .btn:hover { background: var(--surface); }
+  .row.locked { opacity: .68; }
+  .row.locked .env { color: var(--muted); }
+  .row.locked .btn { color: var(--muted); }
+  .row .pct { font: 600 11px/1 var(--code-font); color: var(--muted); min-width: 32px; text-align: right; }
+  @media (max-width: 760px) {
+    .row { grid-template-columns: 1fr; gap: 10px; }
+    .row .bar { width: 100%; }
+    .row .btn { justify-self: start; }
+  }
+
+  /* ---------- Courses (vertical) ---------- */
+  .courses { display: grid; gap: 10px; }
+  .course { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); padding: 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 24px; align-items: center; }
+  .course .env { font: 600 11px/1 var(--code-font); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+  .course .name { font-size: 16px; font-weight: 600; letter-spacing: -.01em; margin-top: 4px; }
+  .course .meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .course .bar { grid-column: 1 / -1; height: 4px; background: var(--surface-raised); border-radius: 999px; overflow: hidden; }
+  .course .bar span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+  .course .pct { font: 600 11px/1 var(--code-font); color: var(--muted); align-self: start; padding-top: 2px; }
+  .course .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: var(--radius-md); background: var(--surface-raised); border: 1px solid var(--border-strong); color: var(--text); font-size: 12px; font-weight: 600; align-self: start; }
+  .course .btn:hover { background: var(--surface); }
+  .course .side { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+  .course.locked { opacity: .68; }
+
+  /* ---------- Projects (horizontal) ---------- */
+  .projects { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  @media (max-width: 860px) { .projects { grid-template-columns: 1fr; } }
+  .project { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-height: 140px; }
+  .project .env { font: 600 11px/1 var(--code-font); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+  .project .name { font-size: 15px; font-weight: 600; letter-spacing: -.005em; }
+  .project .desc { color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .project .foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .project .btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--radius-sm); background: var(--surface-raised); border: 1px solid var(--border-strong); color: var(--text); font-size: 11px; font-weight: 600; }
+  .project.new { border-style: dashed; color: var(--muted); display: grid; place-items: center; text-align: center; padding: 16px; }
+  .project.new strong { color: var(--text); font-weight: 600; display: block; margin-bottom: 4px; }
+
+  /* ---------- Sidebar ---------- */
+  aside { display: flex; flex-direction: column; gap: 14px; }
+  .side-card { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 18px; background: var(--surface); }
+  .side-card h4 { font-size: 13px; font-weight: 600; margin: 0 0 12px; letter-spacing: -.005em; }
+
+  /* Daily challenge */
+  .dc .meta { font: 600 11px/1 var(--code-font); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 8px; }
+  .dc .name { font-size: 15px; font-weight: 600; letter-spacing: -.005em; }
+  .dc small { display: block; color: var(--muted); font-size: 12px; margin: 6px 0 14px; line-height: 1.5; }
+  .dc .cta { width: 100%; justify-content: center; }
+
+  /* Level */
+  .level { display: flex; align-items: center; gap: 14px; }
+  .level .ring { position: relative; width: 56px; height: 56px; }
+  .level .ring svg { transform: rotate(-90deg); display: block; }
+  .level .ring circle { fill: none; stroke-width: 6; }
+  .level .ring .bg { stroke: var(--surface-raised); }
+  .level .ring .fg { stroke: var(--accent); stroke-linecap: round; }
+  .level .ring .num { position: absolute; inset: 0; display: grid; place-items: center; font: 700 15px var(--code-font); }
+  .level .txt strong { display: block; font-size: 13px; }
+  .level .txt span { color: var(--muted); font-size: 12px; }
+
+  /* Streak */
+  .streak-top { display: flex; align-items: baseline; justify-content: space-between; }
+  .streak-top strong { font: 700 22px/1 var(--code-font); color: var(--amber); letter-spacing: -.02em; }
+  .streak-top strong span { font-size: 12px; color: var(--muted); margin-left: 4px; }
+  .streak-top em { font: 600 11px/1 var(--code-font); color: var(--muted); font-style: normal; letter-spacing: .06em; text-transform: uppercase; }
+  .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 14px; }
+  .week div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .week i { font-style: normal; display: inline-grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 6px; background: var(--surface-raised); color: var(--faint); font: 600 11px/1 var(--code-font); border: 1px solid transparent; }
+  .week i.hit { background: rgba(233,177,76,.14); border-color: rgba(233,177,76,.35); color: var(--amber); }
+  .week i.today { background: var(--amber); border-color: var(--amber); color: #121417; }
+  .week div b { font: 500 9px/1 var(--code-font); color: var(--faint); letter-spacing: .08em; }
+
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <a class="wordmark" href="#">
+    <span class="diamond"></span>
+    <b>firmware<span>/academy</span></b>
+  </a>
+  <nav class="nav" aria-label="Primary">
+    <a href="#" aria-current="page">Home</a>
+    <a href="#">Learn</a>
+    <a href="#">Projects</a>
+  </nav>
+  <div class="right">
+    <span class="xp">⚡ 96 XP</span>
+    <span class="avatar">AJ</span>
+  </div>
+</header>
+
+<main>
+
+  <div class="hello">
+    <div>
+      <div class="eyebrow"><span class="dot"></span>Welcome back</div>
+      <h1>Aarav</h1>
+    </div>
+    <p>Last active 2 hours ago</p>
+  </div>
+
+  <section>
+    <!-- Continue -->
+    <article class="continue" aria-label="Continue where you left off">
+      <div class="info">
+        <h2>Read a pin, light an LED <span>· Build</span></h2>
+        <small>Unit 4 · Lesson 1 · step 4 of 4</small>
+      </div>
+      <button class="cta">Continue →</button>
+    </article>
+
+    <!-- Courses (vertical) -->
+    <section class="section" aria-label="Your courses">
+      <header>
+        <h3>Courses</h3>
+        <a href="#">Roadmap →</a>
+      </header>
+      <div class="courses">
+        <div class="course">
+          <div>
+            <div class="env">Arduino</div>
+            <div class="name">Arduino fundamentals</div>
+            <div class="meta">Lesson 7 of 27 · Unit 4</div>
+          </div>
+          <div class="side">
+            <span class="pct">26%</span>
+            <button class="btn">Continue</button>
+          </div>
+          <div class="bar"><span style="width:26%"></span></div>
+        </div>
+        <div class="course locked">
+          <div>
+            <div class="env">STM32</div>
+            <div class="name">STM32 bare-metal</div>
+            <div class="meta">Not started</div>
+          </div>
+          <div class="side">
+            <span class="pct">—</span>
+            <button class="btn">Start</button>
+          </div>
+          <div class="bar"><span style="width:0%"></span></div>
+        </div>
+        <div class="course locked">
+          <div>
+            <div class="env">Zephyr</div>
+            <div class="name">Zephyr RTOS</div>
+            <div class="meta">Not started</div>
+          </div>
+          <div class="side">
+            <span class="pct">—</span>
+            <button class="btn">Start</button>
+          </div>
+          <div class="bar"><span style="width:0%"></span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Projects (horizontal cards) -->
+    <section class="section" aria-label="Your projects">
+      <header>
+        <h3>Projects</h3>
+        <a href="#">All projects →</a>
+      </header>
+      <div class="projects">
+        <article class="project">
+          <div class="env">Arduino Uno</div>
+          <div class="name">Reaction game, v2</div>
+          <div class="desc">Two players, random go-cue, lockout on false start.</div>
+          <div class="foot"><span>4 sketches · 2h ago</span><button class="btn">Resume</button></div>
+        </article>
+        <article class="project">
+          <div class="env">Arduino Uno</div>
+          <div class="name">PWM breathing LED</div>
+          <div class="desc">Exponential ramp with <code>analogWrite</code>.</div>
+          <div class="foot"><span>1 sketch · yesterday</span><button class="btn">Resume</button></div>
+        </article>
+        <article class="project new">
+          <strong>+ New project</strong>
+          <span>Pick a target, name it, start.</span>
+        </article>
+      </div>
+    </section>
+  </section>
+
+  <!-- Sidebar -->
+  <aside>
+    <div class="side-card dc">
+      <div class="meta">Daily challenge</div>
+      <div class="name">Blink without <code>delay()</code></div>
+      <small>Light D13 at 2 Hz using <code>millis()</code> only. Check your waveform against the analyzer.</small>
+      <button class="cta">Start challenge →</button>
+    </div>
+
+    <div class="side-card level">
+      <div class="ring" aria-label="Level 2, 96 of 150 XP">
+        <svg width="56" height="56" viewBox="0 0 56 56">
+          <circle class="bg" cx="28" cy="28" r="24"></circle>
+          <circle class="fg" cx="28" cy="28" r="24" stroke-dasharray="150.796 150.796" stroke-dashoffset="54.3"></circle>
+        </svg>
+        <div class="num">2</div>
+      </div>
+      <div class="txt">
+        <strong>Level 2</strong>
+        <span>96 / 150 XP</span>
+      </div>
+    </div>
+
+    <div class="side-card">
+      <div class="streak-top">
+        <strong>5<span>day streak</span></strong>
+        <em>This week</em>
+      </div>
+      <div class="week" aria-label="Last seven days">
+        <div><i class="hit">S</i><b>Sa</b></div>
+        <div><i class="hit">M</i><b>Su</b></div>
+        <div><i class="hit">T</i><b>Mo</b></div>
+        <div><i class="hit">W</i><b>Tu</b></div>
+        <div><i class="hit">T</i><b>We</b></div>
+        <div><i class="today">F</i><b>Th</b></div>
+        <div><i>S</i><b>Fr</b></div>
+      </div>
+    </div>
+  </aside>
+
+</main>
+
+</body>
+</html>

@@ -1,4 +1,5 @@
 import type { Course } from './types';
+import { whatIsEmbeddedUnit } from './units/what-is-embedded';
 import { circuitUnit } from './circuit-course';
 import { readInputsUnit } from './units/read-inputs';
 import { observeAndDebugUnit } from './units/observe-and-debug';
@@ -9,15 +10,17 @@ import { handleAsynchronousEventsUnit } from './units/handle-asynchronous-events
 import { talkToAnotherDeviceUnit } from './units/talk-to-another-device';
 import { storeDataAcrossResetsUnit } from './units/store-data-across-resets';
 import { finalProjectUnit } from './units/final-project';
+import { builtInLedGuide } from './hardware-guides';
 
 export const arduinoCourse: Course = {
   id: 'arduino-fundamentals',
   title: 'Arduino fundamentals',
   description:
-    'Turn familiar C statements into observable behavior on an Arduino Uno. Start with one LED, then build a mental model of execution, output state, and time.',
+    'Turn familiar C statements into a reaction-time game you can simulate first, then wire and flash on an Arduino Uno when you have the hardware.',
   audience: 'You know basic C. No electronics or embedded programming experience is needed.',
   board: 'Arduino Uno',
   units: [
+    whatIsEmbeddedUnit,
     {
       id: 'meet-the-board',
       title: 'Meet the board',
@@ -41,6 +44,7 @@ export const arduinoCourse: Course = {
                 'The Uno already has an LED labeled L connected to digital pin 13 (D13). The Arduino constant LED_BUILTIN names this pin. In these lessons, driving D13 HIGH as an output lights that LED; LOW turns it off. You do not need a breadboard or an external LED yet.',
               ],
               takeaway: 'After each reset: setup runs once, then loop runs over and over.',
+              hardware: builtInLedGuide,
             },
             {
               id: 'explore',
@@ -53,6 +57,7 @@ export const arduinoCourse: Course = {
               ],
               instruction:
                 'Advance through the model until you have seen setup once and loop more than once. Then reset it and notice that setup becomes the starting point again.',
+              hardware: builtInLedGuide,
             },
             {
               id: 'predict',
@@ -68,6 +73,7 @@ export const arduinoCourse: Course = {
               answerId: 'repeat-loop',
               explanation:
                 'The framework repeatedly calls loop, even when it is empty. setup runs once per startup or reset, not once per loop. This lets you put one-time configuration in setup and repeating behavior in loop.',
+              hardware: builtInLedGuide,
             },
             {
               id: 'exercise',
@@ -88,6 +94,7 @@ void loop() {
   // Nothing needs to repeat for a steady output.
 }
 `,
+              realHardware: builtInLedGuide,
               goals: [
                 { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
                 {
@@ -121,6 +128,7 @@ void loop() {
                 'delay blocks the flow of your sketch: it does not proceed to the next statement during the wait. It does not pause all hardware. The configured output keeps its state, and hardware such as timers can continue working. That distinction will matter when we later want a responsive program.',
               ],
               takeaway: 'The CPU can wait or run other statements while a digital output holds its last state.',
+              hardware: builtInLedGuide,
             },
             {
               id: 'explore',
@@ -133,6 +141,7 @@ void loop() {
               ],
               instruction:
                 'Set the modeled output HIGH, then move forward without changing it. Notice what stays the same. Change it to LOW and compare the new state.',
+              hardware: builtInLedGuide,
             },
             {
               id: 'predict',
@@ -148,6 +157,7 @@ void loop() {
               answerId: 'hold-then-off',
               explanation:
                 'The output holds HIGH throughout the wait. The next write changes it to LOW. Because the sequence is in setup, it happens once; the empty loop never changes the pin again.',
+              hardware: builtInLedGuide,
             },
             {
               id: 'exercise',
@@ -167,6 +177,7 @@ void loop() {
   // The one-time sequence must not restart here.
 }
 `,
+              realHardware: builtInLedGuide,
               goals: [
                 { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
                 {
@@ -247,6 +258,7 @@ void loop() {
   // Arduino repeats this function for you.
 }
 `,
+              realHardware: builtInLedGuide,
               goals: [
                 { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
                 {

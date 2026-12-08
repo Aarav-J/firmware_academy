@@ -38,7 +38,7 @@
 .lp h1 em::after { content: ''; position: absolute; left: 0; right: 0; bottom: -4px; height: 3px; background: var(--accent); transform: rotate(-2deg); }
 .lp-hero p { font-size: 17px; line-height: 1.6; max-width: 46ch; }
 .lp-small { font-size: 11px !important; line-height: 1.65 !important; }
-.lp-scene { position: relative; aspect-ratio: 1.04; background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 18px 18px; }
+.lp-scene { position: relative; aspect-ratio: 1.04; background: var(--surface-sunken); }
 .lp-scene svg { width: 100%; height: 100%; overflow: visible; }
 .lp-signal { stroke-dasharray: 10 15; animation: lp-flow 2.5s linear infinite; }
 .lp-signal.lp-reverse { animation-direction: reverse; }
@@ -130,7 +130,7 @@
 .lp-mock-editor { padding: 24px; background: var(--code-bg); color: #e4eacb; font-family: var(--code-font); font-size: 12px; display: flex; flex-direction: column; gap: 11px; justify-content: center; }
 .lp-mock-line { height: 9px; border-radius: 3px; background: #3a3d30; }
 .lp-mock-line.lp-mock-accent { background: var(--accent); opacity: .85; }
-.lp-mock-board { padding: 24px; display: flex; flex-direction: column; gap: 18px; justify-content: center; background-image: radial-gradient(var(--border) 1px, transparent 1px); background-size: 16px 16px; }
+.lp-mock-board { padding: 24px; display: flex; flex-direction: column; gap: 18px; justify-content: center; background: var(--surface-sunken); }
 .lp-mock-chip { display: flex; align-items: center; gap: 14px; }
 .lp-mock-chip-body { width: 56px; height: 56px; border-radius: 6px; background: var(--text); display: grid; place-items: center; flex-shrink: 0; }
 .lp-mock-chip-body > span { width: 10px; height: 10px; border-radius: 50%; background: var(--lime); animation: lp-pulse 1.8s ease-in-out infinite; }

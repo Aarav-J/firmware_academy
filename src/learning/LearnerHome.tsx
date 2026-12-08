@@ -1,0 +1,247 @@
+import { useEffect, useState } from 'react';
+import { ArrowRight, Lightning, Plus } from '@phosphor-icons/react';
+import type { Course, LearningProgress, Lesson } from './types';
+import { stepKey } from './types';
+import { courseLessons, lessonComplete, resumeStep } from './progress';
+import { listProjects, type SavedProject } from './projects';
+import type { ProjectId } from '../workbench-contracts';
+
+type Props = {
+  course: Course;
+  progress: LearningProgress;
+  xp: number;
+  completedLessons: number;
+  onContinueLesson: (lesson: Lesson, stepId: string) => void;
+  onOpenCourse: () => void;
+  onOpenProject: (id: string) => void;
+  onNewProject: () => void;
+  displayName: string | null;
+};
+
+type Track = { id: string; label: string; env: string; blurb: string; available: boolean };
+
+const TRACKS: Track[] = [
+  { id: 'arduino', label: 'Arduino fundamentals', env: 'Arduino', blurb: 'Loops, pins, buttons, PWM and timing on the Uno.', available: true },
+  { id: 'stm32', label: 'STM32 bare-metal', env: 'STM32', blurb: 'Registers, SysTick and DMA on a Cortex-M4.', available: false },
+  { id: 'zephyr', label: 'Zephyr RTOS', env: 'Zephyr', blurb: 'Threads, device tree and sensors.', available: false },
+];
+
+const ENV_LABEL: Record<ProjectId, string> = { 'arduino-uno': 'Arduino Uno', 'stm32-baremetal': 'STM32 bare-metal', 'stm32-zephyr': 'STM32 Zephyr', pico: 'Pico' };
+
+function levelFromXp(xp: number) {
+  const level = Math.floor(xp / 150) + 1;
+  const base = (level - 1) * 150;
+  return { level, current: xp - base, total: 150 };
+}
+
+function formatRelative(ts: number) {
+  const diff = Date.now() - ts;
+  if (diff < 60_000) return 'just now';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} min ago`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
+  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)}d ago`;
+  return new Date(ts).toLocaleDateString();
+}
+
+export function LearnerHome({ course, progress, xp, completedLessons, onContinueLesson, onOpenCourse, onOpenProject, onNewProject, displayName }: Props) {
+  const [projects, setProjects] = useState<SavedProject[]>(listProjects);
+  useEffect(() => { setProjects(listProjects()); }, []);
+
+  const lessons = courseLessons(course);
+  const currentLesson = lessons.find(item => item.id === progress.lessonId) ?? lessons[0];
+  const currentStepId = currentLesson ? resumeStep(currentLesson, progress) : '';
+  const currentStep = currentLesson?.steps.find(item => item.id === currentStepId);
+  const currentUnit = currentLesson ? course.units.find(unit => unit.lessons.includes(currentLesson)) : undefined;
+  const unitIndex = currentUnit ? course.units.indexOf(currentUnit) : -1;
+  const lessonIndex = currentLesson && currentUnit ? currentUnit.lessons.indexOf(currentLesson) : -1;
+  const stepIndex = currentLesson && currentStep ? currentLesson.steps.indexOf(currentStep) : 0;
+  const stepLabel = currentStep ? ({ read: 'Learn', explore: 'Visual', predict: 'Test', circuit: 'Practice', exercise: 'Build' } as const)[currentStep.kind] : 'Learn';
+
+  const arduinoPct = lessons.length ? Math.round(completedLessons / lessons.length * 100) : 0;
+  const { level, current, total } = levelFromXp(xp);
+  const ringCircumference = 2 * Math.PI * 24;
+  const ringOffset = ringCircumference - (ringCircumference * Math.min(current, total)) / total;
+
+  const projectsByEnv = new Map<ProjectId, SavedProject[]>();
+  for (const project of projects) {
+    const bucket = projectsByEnv.get(project.profileId) ?? [];
+    bucket.push(project);
+    projectsByEnv.set(project.profileId, bucket);
+  }
+
+  return (
+    <main id="academy-content" className="learner-home" tabIndex={-1}>
+      <div className="lh-hello">
+        <div>
+          <div className="lh-eyebrow"><span className="lh-eyebrow-dot" aria-hidden="true" />Welcome back</div>
+          <h1>{displayName || 'Learner'}</h1>
+        </div>
+        <p>{completedLessons} of {lessons.length} lessons complete</p>
+      </div>
+
+      <div className="lh-grid">
+        <section className="lh-main">
+          <article className="lh-continue" aria-label="Continue where you left off">
+            <div className="lh-continue-info">
+              <h2>{currentLesson?.title ?? 'Start learning'} <span>· {stepLabel}</span></h2>
+              <small>{unitIndex >= 0 ? `Unit ${unitIndex + 1} · Lesson ${lessonIndex + 1}` : 'Arduino fundamentals'} · step {stepIndex + 1} of {currentLesson?.steps.length ?? 0}</small>
+            </div>
+            <button className="lh-cta" onClick={() => currentLesson && onContinueLesson(currentLesson, currentStepId)}>Continue <ArrowRight size={16} weight="bold" /></button>
+          </article>
+
+          <section className="lh-section" aria-label="Your courses">
+            <header><h3>Courses</h3><button className="lh-link" onClick={onOpenCourse}>Roadmap <ArrowRight size={13} weight="bold" /></button></header>
+            <div className="lh-courses">
+              {TRACKS.map(track => {
+                const isArduino = track.id === 'arduino';
+                const pct = isArduino ? arduinoPct : 0;
+                const started = isArduino && completedLessons > 0;
+                return (
+                  <article key={track.id} className={`lh-course${track.available ? '' : ' is-locked'}`}>
+                    <div className="lh-course-info">
+                      <div className="lh-course-env">{track.env}</div>
+                      <div className="lh-course-name">{track.label}</div>
+                      <div className="lh-course-meta">{track.available ? (started ? `Lesson ${completedLessons + 1} of ${lessons.length}${currentUnit && isArduino ? ` · ${currentUnit.title}` : ''}` : track.blurb) : 'Coming soon'}</div>
+                    </div>
+                    <div className="lh-course-side">
+                      <span className="lh-course-pct">{track.available ? `${pct}%` : '—'}</span>
+                      <button className="lh-course-btn" disabled={!track.available} onClick={() => track.available && currentLesson && onContinueLesson(currentLesson, currentStepId)}>{track.available ? (started ? 'Continue' : 'Start') : 'Soon'}</button>
+                    </div>
+                    <div className="lh-course-bar"><span style={{ width: `${pct}%` }} /></div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="lh-section" aria-label="Your projects">
+            <header><h3>Projects</h3><button className="lh-link" onClick={onNewProject}>All projects <ArrowRight size={13} weight="bold" /></button></header>
+            {projects.length === 0 ? (
+              <div className="lh-projects">
+                <article className="lh-project is-new" onClick={onNewProject} role="button" tabIndex={0} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onNewProject(); } }}>
+                  <strong><Plus size={14} weight="bold" /> New project</strong>
+                  <span>Pick a target, name it, start.</span>
+                </article>
+              </div>
+            ) : (
+              <div className="lh-projects">
+                {projects.slice(0, 2).map(project => (
+                  <article key={project.id} className="lh-project" onClick={() => onOpenProject(project.id)} role="button" tabIndex={0} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpenProject(project.id); } }}>
+                    <div className="lh-project-env">{ENV_LABEL[project.profileId]}</div>
+                    <div className="lh-project-name">{project.name}</div>
+                    <div className="lh-project-foot"><span>Opened {formatRelative(project.updatedAt)}</span><span className="lh-project-btn">Resume</span></div>
+                  </article>
+                ))}
+                <article className="lh-project is-new" onClick={onNewProject} role="button" tabIndex={0} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onNewProject(); } }}>
+                  <strong><Plus size={14} weight="bold" /> New project</strong>
+                  <span>Pick a target, name it, start.</span>
+                </article>
+              </div>
+            )}
+          </section>
+        </section>
+
+        <aside className="lh-side">
+          <div className="lh-side-card lh-daily">
+            <div className="lh-side-meta">Daily challenge</div>
+            <div className="lh-daily-name">Coming soon</div>
+            <small>A short, timed task each day. Earns XP and keeps your streak.</small>
+            <button className="lh-cta" disabled>Not yet available</button>
+          </div>
+
+          <div className="lh-side-card lh-level">
+            <div className="lh-ring" aria-label={`Level ${level}, ${current} of ${total} XP`}>
+              <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true">
+                <circle className="lh-ring-bg" cx="28" cy="28" r="24" />
+                <circle className="lh-ring-fg" cx="28" cy="28" r="24" strokeDasharray={ringCircumference} strokeDashoffset={ringOffset} />
+              </svg>
+              <div className="lh-ring-num">{level}</div>
+            </div>
+            <div className="lh-level-txt">
+              <strong>Level {level}</strong>
+              <span><Lightning size={11} weight="fill" /> {xp} XP · {total - current} to next</span>
+            </div>
+          </div>
+
+          <StreakCard progress={progress} />
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+const STREAK_KEY = 'firmware-academy:streak:v1';
+type StreakState = { lastActiveDay: string; count: number; weekly: string[] };
+
+function todayKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function daysBetween(a: string, b: string) {
+  const [ay, am, ad] = a.split('-').map(Number);
+  const [by, bm, bd] = b.split('-').map(Number);
+  const ta = Date.UTC(ay, am - 1, ad);
+  const tb = Date.UTC(by, bm - 1, bd);
+  return Math.round((tb - ta) / 86_400_000);
+}
+
+function loadStreak(): StreakState {
+  try {
+    const raw = localStorage.getItem(STREAK_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.count === 'number' && typeof parsed.lastActiveDay === 'string') {
+        return { lastActiveDay: parsed.lastActiveDay, count: parsed.count, weekly: Array.isArray(parsed.weekly) ? parsed.weekly : [] };
+      }
+    }
+  } catch { /* storage unavailable */ }
+  return { lastActiveDay: '', count: 0, weekly: [] };
+}
+
+function persistStreak(state: StreakState) {
+  try { localStorage.setItem(STREAK_KEY, JSON.stringify(state)); } catch { /* ignore */ }
+}
+
+function updateStreak(previous: StreakState, completedSteps: string[]): StreakState {
+  if (completedSteps.length === 0) return previous;
+  const today = todayKey();
+  if (previous.lastActiveDay === today) return previous;
+  const gap = previous.lastActiveDay ? daysBetween(previous.lastActiveDay, today) : null;
+  const count = gap === 1 || gap === 0 ? previous.count + 1 : 1;
+  const weekly = [...previous.weekly, today].slice(-7);
+  const next: StreakState = { lastActiveDay: today, count, weekly };
+  persistStreak(next);
+  return next;
+}
+
+function StreakCard({ progress }: { progress: LearningProgress }) {
+  const [state, setState] = useState<StreakState>(loadStreak);
+  useEffect(() => { setState(prev => updateStreak(prev, progress.completedSteps)); }, [progress.completedSteps.length]);
+  const today = new Date();
+  const dayLabels = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+  const letters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const todayIso = todayKey(today);
+  const hits = new Set(state.weekly);
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const d = new Date();
+    d.setDate(today.getDate() - (6 - index));
+    const iso = todayKey(d);
+    return { iso, dow: d.getDay(), hit: hits.has(iso), isToday: iso === todayIso };
+  });
+  return (
+    <div className="lh-side-card lh-streak">
+      <div className="lh-streak-top">
+        <strong>{state.count}<span>day streak</span></strong>
+        <em>This week</em>
+      </div>
+      <div className="lh-week" aria-label="Last seven days">
+        {days.map((day, index) => (
+          <div key={index}>
+            <i className={day.isToday ? 'is-today' : day.hit ? 'is-hit' : ''} aria-label={dayLabels[day.dow]}>{letters[day.dow]}</i>
+            <b>{dayLabels[day.dow]}</b>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -1,4 +1,5 @@
 import type { CourseUnit } from '../types';
+import { builtInLedGuide } from '../hardware-guides';
 
 export const storeDataAcrossResetsUnit: CourseUnit = {
   id: 'store-data-across-resets',
@@ -77,6 +78,7 @@ void setup() {
 
 void loop() {}
 `,
+          realHardware: builtInLedGuide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'eeprom-round-trip', label: 'Print exactly the real byte now stored at EEPROM address 0', rule: 'eeprom-round-trip' },

@@ -1,5 +1,6 @@
 import type { CourseUnit } from './types';
 import { CIRCUIT_SCENARIOS } from './circuit-model';
+import { externalLedD7Guide } from './hardware-guides';
 
 export const circuitUnit: CourseUnit = {
   id: 'connect-a-circuit',
@@ -24,6 +25,7 @@ export const circuitUnit: CourseUnit = {
             'A solderless breadboard contains metal strips beneath the holes. At each number, holes a–e connect together and holes f–j form a separate group across the center trench. The marked power rails run along the edges. Select a hole to see its connected group; a component lead or jumper must be inserted into a hole to use that connection.',
           ],
           takeaway: 'An LED circuit needs an unbroken, current-limited path out from the output and back to the same board’s ground.',
+          hardware: externalLedD7Guide,
         },
         {
           id: 'explore',
@@ -35,6 +37,7 @@ export const circuitUnit: CourseUnit = {
             'This is a conceptual model, not a running sketch or a measurement of a physical circuit. The circuit-only activities assume D8 is a 5 V source so you can work on wiring without compiling code. In the final lesson, an actual compiled sketch will control the emulated D8 pin.',
           ],
           instruction: 'Compare the open and closed path in the model. Trace both from D8 all the way to GND and identify the connection that lets the loop close.',
+          hardware: externalLedD7Guide,
         },
         {
           id: 'predict',
@@ -48,6 +51,7 @@ export const circuitUnit: CourseUnit = {
           ],
           answerId: 'open-path',
           explanation: 'The output supplies a voltage relative to GND, but the open return path prevents steady current through the LED. Physical proximity is not an electrical connection on this canvas. A wire from the cathode to GND completes the intended path without bypassing the resistor.',
+          hardware: externalLedD7Guide,
         },
         {
           id: 'activity',

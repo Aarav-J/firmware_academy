@@ -1,11 +1,14 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
-import { ArrowCounterClockwise, ArrowLeft, ArrowRight, BookOpen, CaretDown, CheckCircle, Code, Lightbulb, List, Moon, Pause, Play, Sun, X } from '@phosphor-icons/react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import type { User } from '@supabase/supabase-js';
+import { ArrowCounterClockwise, ArrowLeft, ArrowRight, BookOpen, CaretDown, CheckCircle, Code, GithubLogo, GoogleLogo, Lightbulb, List, Moon, Pause, Play, SignOut, Sun, UserCircle, X } from '@phosphor-icons/react';
 import { arduinoCourse } from './course';
 import { CourseTimeline } from './CourseTimeline';
 import { LessonContent } from './LessonContent';
+import { HardwareDiagramView } from './hardware-diagrams';
 import { PaneDivider } from './PaneDivider';
 import { Landing } from './Landing';
+import { LearnerHome } from './LearnerHome';
 import { ProjectsHome } from './ProjectsHome';
 import { findProject, touchProject } from './projects';
 import type { SavedProject } from './projects';
@@ -14,16 +17,18 @@ import { decodeCircuitDraft } from './circuit-model';
 import type { CircuitDraft } from './circuit-types';
 import { assessExercise } from './assessment';
 import { courseLessons, decodeProgress, lessonComplete, PROGRESS_STORAGE_KEY, resumeStep } from './progress';
+import { AUTH_RETURN_HASH_KEY, avatarUrl, displayName, signInWithProvider, signOut, supabase, supabaseConfigured } from './auth';
 import { stepKey } from './types';
 import type { ExerciseStep, GoalResult, LearningWorkspace, Lesson, WorkbenchControls, WorkbenchObservation } from './types';
 import './learning.css';
 
 const Workbench = lazy(() => import('../App'));
 const lessons = courseLessons(arduinoCourse);
-const kindLabels = { read: 'Learn', explore: 'Explore', predict: 'Predict', circuit: 'Practice', exercise: 'Build' };
-type Route = { view: 'landing' | 'course' | 'projects' } | { view: 'project'; projectId: string } | { view: 'lesson'; lessonId: string; stepId: string };
+const kindLabels = { read: 'Learn', explore: 'Visual', predict: 'Test', circuit: 'Practice', exercise: 'Build' };
+type Route = { view: 'landing' | 'home' | 'course' | 'projects' } | { view: 'project'; projectId: string } | { view: 'lesson'; lessonId: string; stepId: string };
 
 function currentRoute(): Route {
+  if (location.hash === '#/home') return { view: 'home' };
   if (location.hash === '#/projects' || location.hash === '#/workbench') return { view: 'projects' };
   const projectMatch = /^#\/projects\/([^/]+)$/.exec(location.hash);
   if (projectMatch) return { view: 'project', projectId: projectMatch[1] };
@@ -41,6 +46,21 @@ function readProgress() {
   catch { return decodeProgress(arduinoCourse, null); }
 }
 
+function restoreAuthRoute() {
+  let hash = '';
+  try {
+    hash = sessionStorage.getItem(AUTH_RETURN_HASH_KEY) ?? '';
+    if (hash) sessionStorage.removeItem(AUTH_RETURN_HASH_KEY);
+  } catch { /* ignore */ }
+  const cleanUrl = window.location.origin + window.location.pathname + (hash || window.location.hash || '#/course');
+  if (window.location.search.includes('code=') || window.location.search.includes('error=')) {
+    history.replaceState(null, '', cleanUrl);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  } else if (hash && window.location.hash !== hash) {
+    window.location.hash = hash;
+  }
+}
+
 function initialTheme() {
   try {
     const saved = localStorage.getItem('firmware-academy:theme');
@@ -55,6 +75,9 @@ export default function LearningApp() {
   const [dark, setDark] = useState(initialTheme);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [storageError, setStorageError] = useState(false);
+  const [authLoading, setAuthLoading] = useState(supabaseConfigured);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const headingRef = useRef<HTMLDivElement>(null);
   const outlineRef = useRef<HTMLElement>(null);
   const outlineButton = useRef<HTMLButtonElement>(null);
@@ -64,10 +87,34 @@ export default function LearningApp() {
   const complete = lesson && route.view === 'lesson' && route.stepId === 'complete' && lessonComplete(lesson, progress);
 
   useEffect(() => {
+    if (!supabase) return;
+    let alive = true;
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!alive) return;
+      setAuthUser(data.session?.user ?? null);
+      setAuthError(error?.message ?? null);
+      setAuthLoading(false);
+      if (data.session?.user) restoreAuthRoute();
+    });
+    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthUser(session?.user ?? null);
+      setAuthLoading(false);
+      setAuthError(null);
+      if (session?.user) restoreAuthRoute();
+    });
+    return () => { alive = false; subscription.subscription.unsubscribe(); };
+  }, []);
+
+  useEffect(() => {
     const update = () => { setRoute(currentRoute()); setOutlineOpen(false); };
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
   }, []);
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (authUser && route.view === 'landing') { location.hash = '#/home'; }
+  }, [authLoading, authUser, route.view]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -136,30 +183,43 @@ export default function LearningApp() {
   const lessonIndex = unit && lesson ? unit.lessons.indexOf(lesson) : -1;
   const eyebrow = unitIndex >= 0 && lessonIndex >= 0 ? `UNIT ${unitIndex + 1} · LESSON ${lessonIndex + 1}` : '';
   const canContinue = step?.kind !== 'predict' || progress.predictions[key] === step.answerId;
+  const completedLessonCount = lessons.filter(item => lessonComplete(item, progress)).length;
+  const localXp = calculateLocalXp(progress.completedSteps, progress.predictions);
+  const activeLesson = lessons.find(item => item.id === progress.lessonId) ?? null;
+  const activeStepId = activeLesson ? resumeStep(activeLesson, progress) : null;
+  const activeLessonLink = activeLesson && progress.completedSteps.length > 0 ? { href: `#/learn/${activeLesson.id}/${activeStepId}`, label: activeLesson.title, title: `Resume ${activeLesson.title}` } : null;
   const themeButton = <button className="icon-button academy-theme" onClick={() => setDark(value => !value)} aria-label={`Switch to ${dark ? 'light' : 'dark'} theme`} title={`Switch to ${dark ? 'light' : 'dark'} theme`}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button>;
+  const authMenu = <AuthMenu user={authUser} loading={authLoading} error={authError} onError={setAuthError} completedLessons={completedLessonCount} totalLessons={lessons.length} xp={localXp} />;
 
   return (
     <div className={`academy-app${lesson ? ' academy-in-lesson' : ''}${lesson && step?.kind === 'exercise' && !complete ? ' academy-exercise' : ''}`}>
       <a className="academy-skip" href="#academy-content" onClick={event => { event.preventDefault(); const content = document.getElementById('academy-content'); content?.setAttribute('tabindex', '-1'); content?.focus(); }}>Skip to content</a>
       {lesson && step ? (
         <header className="academy-lesson-header">
-          <a className="academy-wordmark" href="#/course" aria-label="Back to Arduino fundamentals"><span className="academy-diamond" aria-hidden="true" /><strong>firmware<span>/academy</span></strong></a>
+          <a className="academy-wordmark" href={authUser ? '#/home' : '#/course'} aria-label={authUser ? 'Back to Home' : 'Back to Arduino fundamentals'}><span className="academy-diamond" aria-hidden="true" /><strong>firmware<span>/academy</span></strong></a>
           <button ref={outlineButton} className="icon-button academy-outline-toggle" aria-label="Course outline" title="Course outline" aria-expanded={outlineOpen} aria-controls="academy-outline" onClick={() => setOutlineOpen(value => !value)}><List size={18} /></button>
           <strong className="academy-lesson-title" title={lesson.title}>{lesson.title}</strong>
-          <CompactMenu key={key + String(complete)} className="academy-step-menu" label={<>{complete ? 'Complete' : kindLabels[step.kind]}<small>{complete ? lesson.steps.length : stepIndex + 1}/{lesson.steps.length}</small></>} accessibleLabel={`Lesson steps: ${complete ? 'Complete' : kindLabels[step.kind]}, ${complete ? lesson.steps.length : stepIndex + 1} of ${lesson.steps.length}`}>
-            {close => <nav aria-label="Lesson steps">{lesson.steps.map((part, index) => <button key={part.id} onClick={() => { close(); go(`#/learn/${lesson.id}/${part.id}`); }} aria-current={part.id === step.id && !complete ? 'step' : undefined}><span className="academy-menu-step-number">{progress.completedSteps.includes(stepKey(lesson.id, part.id)) ? <CheckCircle size={17} weight="fill" /> : index + 1}</span><span><strong>{kindLabels[part.kind]}</strong><small>{part.title}</small></span></button>)}</nav>}
-          </CompactMenu>
+          <nav className="academy-step-timeline" aria-label="Lesson steps">
+            {lesson.steps.map((part, index) => {
+              const done = progress.completedSteps.includes(stepKey(lesson.id, part.id));
+              const current = part.id === step.id && !complete;
+              return <button key={part.id} className={done ? 'is-complete' : undefined} onClick={() => go(`#/learn/${lesson.id}/${part.id}`)} aria-current={current ? 'step' : undefined} aria-label={`${kindLabels[part.kind]}: ${part.title}, step ${index + 1} of ${lesson.steps.length}${done ? ', completed' : ''}`} title={part.title}><span className="academy-timeline-marker" aria-hidden="true">{done ? <CheckCircle size={15} weight="fill" /> : index + 1}</span><span className="academy-timeline-label">{kindLabels[part.kind]}</span></button>;
+            })}
+          </nav>
           {themeButton}
+          {authMenu}
         </header>
       ) : route.view === 'landing' ? null : (
         <header className="academy-header">
-          <a className="academy-wordmark" href="#/" aria-label="Firmware Academy home"><span className="academy-diamond" aria-hidden="true" /><strong>firmware<span>/academy</span></strong></a>
-          <nav aria-label="Main navigation" className="academy-navigation"><a href="#/course" aria-current={route.view === 'course' ? 'page' : undefined}><BookOpen size={17} />Learn</a><a href="#/projects" aria-current={route.view === 'projects' || route.view === 'project' ? 'page' : undefined}><Code size={17} />Projects</a></nav>
+          <a className="academy-wordmark" href={authUser ? '#/home' : '#/'} aria-label="Firmware Academy home"><span className="academy-diamond" aria-hidden="true" /><strong>firmware<span>/academy</span></strong></a>
+          <nav aria-label="Main navigation" className="academy-navigation">{authUser && <a href="#/home" aria-current={route.view === 'home' ? 'page' : undefined}><Lightbulb size={17} />Home</a>}{activeLessonLink && <a href={activeLessonLink.href} aria-current={route.view === 'lesson' ? 'page' : undefined} title={activeLessonLink.title}><BookOpen size={17} /><span className="academy-nav-label">{activeLessonLink.label}</span></a>}<a href="#/projects" aria-current={route.view === 'projects' || route.view === 'project' ? 'page' : undefined}><Code size={17} />Projects</a></nav>
           {themeButton}
+          {authMenu}
         </header>
       )}
       {storageError && <div className="academy-storage-notice" role="status">Browser storage is unavailable. You can keep learning, but progress and code may not survive a reload.</div>}
       {route.view === 'landing' && <Landing dark={dark} onToggleTheme={() => setDark(value => !value)} />}
+      {route.view === 'home' && <LearnerHome course={arduinoCourse} progress={progress} xp={localXp} completedLessons={completedLessonCount} onContinueLesson={(selected, stepId) => go(`#/learn/${selected.id}/${stepId}`)} onOpenCourse={() => go('#/course')} onOpenProject={id => go(`#/projects/${id}`)} onNewProject={() => go('#/projects')} displayName={displayName(authUser)} />}
       {route.view === 'course' && <main id="academy-content" className="academy-course" ref={headingRef} tabIndex={-1}><CourseTimeline course={arduinoCourse} progress={progress} onOpenLesson={openLesson} /></main>}
       {route.view === 'projects' && <main id="academy-content" className="academy-projects" ref={headingRef} tabIndex={-1}><ProjectsHome onOpen={id => go(`#/projects/${id}`)} /></main>}
       {route.view === 'project' && <ProjectWorkbenchRoute projectId={route.projectId} dark={dark} onMissing={() => go('#/projects')} />}
@@ -172,6 +232,58 @@ export default function LearningApp() {
       </>}
     </div>
   );
+}
+
+function calculateLocalXp(completedSteps: string[], predictions: Record<string, string>): number {
+  let xp = 0;
+  for (const key of completedSteps) {
+    const [, stepId] = key.split('/');
+    if (!stepId) continue;
+    if (stepId === 'introduction') xp += 5;
+    else if (stepId === 'explore') xp += 10;
+    else if (stepId === 'predict') xp += 15;
+    else if (stepId === 'exercise' || stepId === 'activity') xp += 25;
+    else xp += 10;
+  }
+  xp += Object.keys(predictions).length * 2;
+  return xp;
+}
+
+function AuthMenu({ user, loading, error, onError, completedLessons, totalLessons, xp }: { user: User | null; loading: boolean; error: string | null; onError: (message: string | null) => void; completedLessons: number; totalLessons: number; xp: number }) {
+  const name = displayName(user);
+  const avatar = avatarUrl(user);
+  const [busy, setBusy] = useState(false);
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    onError(null);
+    try { await action(); }
+    catch (cause) { onError(cause instanceof Error ? cause.message : 'Authentication failed.'); }
+    finally { setBusy(false); }
+  }
+  const progressPercent = totalLessons ? Math.round(completedLessons / totalLessons * 100) : 0;
+  const statusSummary = <summary className="academy-status-summary" aria-label={user ? `Signed in as ${name}` : 'Sign in'}>
+    <span className="academy-progress-chip"><span>{completedLessons}/{totalLessons}</span><span className="academy-mini-progress" aria-hidden="true"><span style={{ width: `${progressPercent}%` }} /></span></span>
+    <span className="academy-xp-pill" title="Local XP, cloud sync coming next">ϟ {xp.toLocaleString()} XP</span>
+    <span className="academy-avatar-shell">{avatar ? <img src={avatar} alt="" /> : <UserCircle size={26} />}</span>
+  </summary>;
+  if (!supabaseConfigured) {
+    return <details className="academy-auth-menu">{statusSummary}<div className="academy-auth-panel"><p>Guest mode is active. Add Supabase env vars to enable GitHub and Google login.</p></div></details>;
+  }
+  return <details className="academy-auth-menu">
+    {statusSummary}
+    <div className="academy-auth-panel">
+      {user ? <>
+        <div className="academy-auth-profile">{avatar ? <img src={avatar} alt="" /> : <UserCircle size={30} />}<div><strong>{name}</strong><span>{user.email}</span></div></div>
+        <p><strong>{completedLessons}/{totalLessons}</strong> lessons complete · <strong>{xp.toLocaleString()} XP</strong> earned locally. Cloud sync comes next.</p>
+        <button className="secondary-button" disabled={busy} onClick={() => run(signOut)}><SignOut size={16} />Sign out</button>
+      </> : <>
+        <p>You have <strong>{xp.toLocaleString()} local XP</strong>. Keep learning as a guest, or sign in to prepare for cloud progress sync.</p>
+        <button className="secondary-button" disabled={busy || loading} onClick={() => run(() => signInWithProvider('github'))}><GithubLogo size={16} />Continue with GitHub</button>
+        <button className="secondary-button" disabled={busy || loading} onClick={() => run(() => signInWithProvider('google'))}><GoogleLogo size={16} />Continue with Google</button>
+      </>}
+      {error && <p className="academy-auth-error" role="alert">{error}</p>}
+    </div>
+  </details>;
 }
 
 function CompactMenu({ label, accessibleLabel, className = '', children }: {
@@ -243,6 +355,10 @@ function ExerciseView({ lesson, step, eyebrow, source, circuit, dark, onSourceCh
   const [instructions, setInstructions] = useState(true);
   const [pane, setPane] = useState<'split' | 'code' | 'hardware'>('split');
   const [editorShare, setEditorShare] = useState(50);
+  const [instructionsWidth, setInstructionsWidth] = useState(() => {
+    const saved = Number(localStorage.getItem('firmware-academy:instructions-width') ?? 340);
+    return Number.isFinite(saved) ? Math.min(620, Math.max(260, saved)) : 340;
+  });
   const [controls, setControls] = useState<WorkbenchControls | null>(null);
   const [analogVoltage, setAnalogVoltage] = useState(step.analogInput?.min ?? 0);
   const [lastSerialCommand, setLastSerialCommand] = useState('');
@@ -265,6 +381,23 @@ function ExerciseView({ lesson, step, eyebrow, source, circuit, dark, onSourceCh
     observation.current = value;
   }, [step]);
   const changeSource = useCallback((value: string) => { checkedSuccessfully.current = false; setResults([]); onSourceChange(value); }, [onSourceChange]);
+  const startInstructionResize = useCallback((event: ReactPointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = instructionsWidth;
+    let finalWidth = startWidth;
+    const move = (moveEvent: PointerEvent) => {
+      finalWidth = Math.min(720, Math.max(260, startWidth + moveEvent.clientX - startX));
+      setInstructionsWidth(finalWidth);
+    };
+    const up = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      try { localStorage.setItem('firmware-academy:instructions-width', String(Math.round(finalWidth))); } catch { /* ignore */ }
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up, { once: true });
+  }, [instructionsWidth]);
   const receiveControls = useCallback((value: WorkbenchControls | null) => {
     if (value?.buildFailed && !previousBuildFailed.current) {
       setPane(current => current === 'hardware' ? 'code' : current);
@@ -316,12 +449,13 @@ function ExerciseView({ lesson, step, eyebrow, source, circuit, dark, onSourceCh
         {passed && <button className="primary-button academy-complete-action" onClick={completeExercise}>Complete lesson<ArrowRight size={16} /></button>}
       </div>
     </div>
-    <div id="academy-content" className={`academy-exercise-layout${instructions ? '' : ' instructions-hidden'} exercise-pane-${pane}`} style={{ '--editor-share': `${editorShare}%` } as CSSProperties}>
+    <div id="academy-content" className={`academy-exercise-layout${instructions ? '' : ' instructions-hidden'} exercise-pane-${pane}`} style={{ '--editor-share': `${editorShare}%`, '--instructions-width': `${instructionsWidth}px` } as CSSProperties}>
       <aside id="exercise-instructions" className="academy-exercise-instructions" hidden={!instructions} aria-label="Exercise instructions">
         <button className="text-button academy-back-explanation" onClick={onBack}><ArrowLeft size={14} />Back to explanation</button>
         <p className="academy-eyebrow">{eyebrow} · BUILD</p>
         <h1 ref={heading} tabIndex={-1}>{step.title}</h1><p>{step.paragraphs[0]}</p>
         <details className="academy-api-reference"><summary>API reference & guidance</summary>{step.paragraphs.slice(1).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</details>
+        {step.realHardware && <details className="academy-api-reference academy-real-hardware"><summary>Build this on real hardware</summary><p>{step.realHardware.summary}</p><HardwareDiagramView diagram={step.realHardware.diagram} /></details>}
         <h2>What to make happen</h2>
         <ul className="academy-goals">{step.goals.map(goal => {
           const result = results.find(item => item.id === goal.id);
@@ -331,6 +465,7 @@ function ExerciseView({ lesson, step, eyebrow, source, circuit, dark, onSourceCh
         <p className="academy-observation-note">Checks use the current compiled sketch and simulated D{step.signal?.pin ?? step.hardware?.outputPin ?? 13} output{step.hardware ? ', plus your actual circuit connections and the stated current model' : ''}, not words in your code.</p>
         <div className="academy-hints"><button className="text-button" disabled={hints === step.hints.length} onClick={() => setHints(value => value + 1)}><Lightbulb size={17} />{hints === step.hints.length ? 'All hints shown' : hints ? 'Show another hint' : 'Need a hint?'}</button>{step.hints.slice(0, hints).map((hint, index) => <p key={index}><strong>Hint {index + 1}.</strong> {hint}</p>)}</div>
       </aside>
+      {instructions && <button className="academy-instruction-resizer" type="button" aria-label="Resize instructions pane" title="Drag to resize instructions" onPointerDown={startInstructionResize} />}
       <section className="academy-exercise-workspace" aria-label="Code and hardware workspace"><Suspense fallback={<WorkspaceLoading />}><Workbench learning={learning} darkMode={dark} paneDivider={<PaneDivider value={editorShare} onChange={setEditorShare} />} /></Suspense></section>
     </div>
   </>;

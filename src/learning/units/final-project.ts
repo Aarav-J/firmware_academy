@@ -5,12 +5,12 @@ const SENSOR_INPUT = { pin: 14, label: 'Simulated sensor voltage (A0)', min: 0, 
 export const finalProjectUnit: CourseUnit = {
   id: 'final-project',
   title: 'Final project',
-  description: 'Combine every behavior from this course into one responsive device.',
+  description: 'Combine the course into a reaction-time game with inputs, timing, feedback, serial output, and persistent state.',
   lessons: [
     {
       id: 'responsive-sensor-monitor',
-      title: 'A responsive sensor monitor',
-      description: 'Sample, report, alert, and stay responsive to a button — all at the same time, with no blocking delay().',
+      title: 'Reaction-game control loop',
+      description: 'Use the same responsive patterns a complete reaction game needs: sample, report, alert, and react to a button without blocking.',
       durationMinutes: 28,
       steps: [
         {

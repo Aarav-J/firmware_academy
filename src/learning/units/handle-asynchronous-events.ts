@@ -1,4 +1,5 @@
 import type { CourseUnit } from '../types';
+import { buttonD2Guide } from '../hardware-guides';
 
 export const handleAsynchronousEventsUnit: CourseUnit = {
   id: 'handle-asynchronous-events',
@@ -74,6 +75,7 @@ void loop() {
   }
 }
 `,
+          realHardware: buttonD2Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'interrupt-count', label: 'Report the real number of falling edges on D2', rule: 'interrupt-count' },
@@ -161,6 +163,7 @@ void loop() {
   }
 }
 `,
+          realHardware: buttonD2Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'interrupt-count', label: 'Report the real number of falling edges on D2', rule: 'interrupt-count' },

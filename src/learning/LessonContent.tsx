@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { ArrowCounterClockwise, ArrowRight, CaretLeft, CaretRight, CheckCircle, Info, Lightbulb, Pause, Play, SkipForward, WarningCircle } from '@phosphor-icons/react';
 import type { Lesson, LessonStep } from './types';
 import { CircuitExplorer } from './CircuitExplorer';
+import { HardwareDiagramView } from './hardware-diagrams';
 import { AnalogInputExplainer, BlockingDelayExplainer, DebounceExplainer, DutyCycleExplainer, EdgeEventExplainer, EepromPersistenceExplainer, HysteresisExplainer, I2cTransactionExplainer, InterruptHandlerExplainer, MillisTimingExplainer, PullUpInputExplainer, SerialTraceExplainer, SpiTransferExplainer, StateMachineExplainer, UartProtocolExplainer } from './explainers';
 import './lesson-content.css';
 
@@ -181,13 +182,22 @@ function TimingExplainer() {
 export function LessonContent({ lesson, step, answer, onAnswer }: { lesson: Lesson; step: LessonStep; answer?: string; onAnswer: (answer: string) => void }) {
   const titleId = useId();
   const feedbackId = useId();
+  const [mode, setMode] = useState<'lesson' | 'hardware'>('lesson');
   if (step.kind === 'exercise' || step.kind === 'circuit') return null;
+  const hardware = 'hardware' in step ? step.hardware : undefined;
   const selection = step.kind === 'predict' ? step.options.find(option => option.id === answer) : undefined;
   const correct = step.kind === 'predict' && selection?.id === step.answerId;
 
   return (
     <article className={`lc-content lc-content-${step.kind}`} aria-labelledby={titleId}>
-      <h2 id={titleId}>{step.title}</h2>
+      <div className="lc-content-heading">
+        <h2 id={titleId}>{step.title}</h2>
+        {hardware && <div className="lc-mode-tabs" role="tablist" aria-label="Lesson mode">
+          <button type="button" role="tab" aria-selected={mode === 'lesson'} className={mode === 'lesson' ? 'lc-mode-active' : ''} onClick={() => setMode('lesson')}>Lesson</button>
+          <button type="button" role="tab" aria-selected={mode === 'hardware'} className={mode === 'hardware' ? 'lc-mode-active' : ''} onClick={() => setMode('hardware')}>Hardware</button>
+        </div>}
+      </div>
+      {hardware && mode === 'hardware' ? <div className="lc-hardware-panel"><p className="lc-hardware-summary">{hardware.summary}</p><HardwareDiagramView diagram={hardware.diagram} /></div> : <>
       {step.kind === 'read' && <>
         <div className="lc-prose">{step.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>
         <aside className="lc-takeaway"><Lightbulb size={23} aria-hidden="true" /><div><h3>The key idea</h3><p>{step.takeaway}</p></div></aside>
@@ -236,6 +246,7 @@ export function LessonContent({ lesson, step, answer, onAnswer }: { lesson: Less
           <div><h3>{correct ? 'Correct — you’ve got it.' : 'Not quite — that prediction is incorrect.'}</h3><p>{step.explanation}</p>{!correct && <p className="lc-feedback-retry">You can choose another answer.</p>}</div>
         </div>}
         {!selection && <p className="lc-footnote">Choose an answer to reveal the explanation. It’s okay to make a prediction before you’re sure.</p>}
+      </>}
       </>}
     </article>
   );

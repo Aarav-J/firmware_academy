@@ -1,4 +1,5 @@
 import type { CourseUnit } from '../types';
+import { potentiometerA0Guide } from '../hardware-guides';
 
 const SENSOR_INPUT = { pin: 14, label: 'Simulated sensor voltage (A0)', min: 0, max: 5 };
 
@@ -65,6 +66,7 @@ void loop() {
 }
 `,
           analogInput: SENSOR_INPUT,
+          realHardware: potentiometerA0Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'reports-analog-value', label: 'Report the real raw ADC count for the applied voltage', rule: 'reports-analog-value' },
@@ -136,6 +138,7 @@ void loop() {
 }
 `,
           analogInput: SENSOR_INPUT,
+          realHardware: potentiometerA0Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'scales-measurement', label: 'Print the real voltage, correctly scaled from the raw count', rule: 'scales-measurement' },
@@ -212,6 +215,7 @@ void loop() {
 }
 `,
           analogInput: SENSOR_INPUT,
+          realHardware: potentiometerA0Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'hysteresis-indicator', label: 'Read D13 correctly for voltages clearly above or below the thresholds', rule: 'hysteresis-indicator', pin: 13 },

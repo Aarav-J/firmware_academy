@@ -1,4 +1,5 @@
 import type { CourseUnit } from '../types';
+import { buttonD2Guide } from '../hardware-guides';
 
 export const makeItResponsiveUnit: CourseUnit = {
   id: 'make-it-responsive',
@@ -71,6 +72,7 @@ void loop() {
   delay(900);  // Remove this: it blocks the button check for 900 ms every pass.
 }
 `,
+          realHardware: buttonD2Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'responsive-under-load', label: 'Respond to a press within 50 ms, even if it happens at any time', rule: 'responsive-under-load' },
@@ -154,6 +156,7 @@ void loop() {
   // per accepted press.
 }
 `,
+          realHardware: buttonD2Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'timed-blink', label: 'Blink D13 with 250 ms HIGH / 750 ms LOW using millis()', rule: 'timed-blink', pin: 13, highMs: 250, lowMs: 750 },
@@ -236,6 +239,7 @@ void loop() {
   // A press while ACTIVE should have no additional effect.
 }
 `,
+          realHardware: buttonD2Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'state-sequence', label: 'Produce a clean 1000 ms active window per press, ignoring presses during it', rule: 'state-sequence', pin: 13, highMs: 1000 },

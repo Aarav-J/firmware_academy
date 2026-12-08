@@ -16,12 +16,35 @@ export type GoalRule = 'build' | 'steady-high' | 'delayed-low' | 'timed-blink' |
   | 'eeprom-round-trip' | 'eeprom-persists-value';
 export type ExerciseGoal = { id: string; label: string; rule: GoalRule; pin?: number; highMs?: number; lowMs?: number };
 export type SignalTarget = { pin: number; highMs: number; lowMs: number };
+export type HardwareDiagram = {
+  id: string;
+  title: string;
+  caption: string;
+  parts: Array<
+    | { id: string; kind: 'led'; at: string; color?: 'red' | 'green' | 'yellow'; label?: string }
+    | { id: string; kind: 'resistor'; from: string; to: string; label?: string }
+    | { id: string; kind: 'button'; at: string; label?: string }
+    | { id: string; kind: 'pot'; at: string; label?: string }
+  >;
+  wires: Array<{ from: string; to: string; color?: string; bend?: boolean }>;
+  connections?: Array<{ signal: string; from: string; to: string; note?: string }>;
+  paths?: Array<{ label: string; nodes: string[] }>;
+  steps: string[];
+  notes?: string[];
+};
+
+export type HardwareGuide = {
+  summary: string;
+  diagram: HardwareDiagram;
+};
+
 export type ReadStep = {
   id: string;
   kind: 'read';
   title: string;
   paragraphs: string[];
   takeaway: string;
+  hardware?: HardwareGuide;
 };
 export type ExploreStep = {
   id: string;
@@ -30,6 +53,7 @@ export type ExploreStep = {
   paragraphs: string[];
   concept: ConceptId;
   instruction: string;
+  hardware?: HardwareGuide;
 };
 export type PredictStep = {
   id: string;
@@ -39,6 +63,7 @@ export type PredictStep = {
   options: { id: string; label: string }[];
   answerId: string;
   explanation: string;
+  hardware?: HardwareGuide;
 };
 export type ExerciseStep = {
   id: string;
@@ -49,6 +74,7 @@ export type ExerciseStep = {
   goals: ExerciseGoal[];
   hints: string[];
   hardware?: CircuitScenario;
+  realHardware?: HardwareGuide;
   signal?: SignalTarget;
   analogInput?: { pin: number; label: string; min: number; max: number };
   serialCommands?: { label: string; char: string }[];

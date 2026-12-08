@@ -1,4 +1,5 @@
 import type { CourseUnit } from '../types';
+import { buttonD2Guide } from '../hardware-guides';
 
 export const observeAndDebugUnit: CourseUnit = {
   id: 'observe-and-debug',
@@ -67,6 +68,7 @@ void loop() {
   // containing the word "Press".
 }
 `,
+          realHardware: buttonD2Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'reports-events', label: 'Log exactly one "Press" line per debounced press', rule: 'reports-events' },
@@ -146,6 +148,7 @@ void loop() {
   digitalWrite(13, ledOn);
 }
 `,
+          realHardware: buttonD2Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'toggles-per-press', label: 'Toggle D13 exactly once per real press', rule: 'toggles-per-press' },
@@ -224,6 +227,7 @@ void loop() {
   digitalWrite(13, ledOn);
 }
 `,
+          realHardware: buttonD2Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'toggles-per-press', label: 'Toggle D13 exactly once per real press', rule: 'toggles-per-press' },

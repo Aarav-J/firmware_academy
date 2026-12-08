@@ -1,4 +1,5 @@
 import type { CourseUnit } from '../types';
+import { builtInLedGuide } from '../hardware-guides';
 
 export const talkToAnotherDeviceUnit: CourseUnit = {
   id: 'talk-to-another-device',
@@ -66,6 +67,7 @@ void loop() {
 }
 `,
           serialCommands: [{ label: "Send '1' (LED on)", char: '1' }, { label: "Send '0' (LED off)", char: '0' }],
+          realHardware: builtInLedGuide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'uart-command-handled', label: 'Set D13 correctly from a real received command byte', rule: 'uart-command-handled' },
@@ -142,6 +144,7 @@ void setup() {
 
 void loop() {}
 `,
+          realHardware: builtInLedGuide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'i2c-identifies-device', label: 'Read the real identification register (0x5A) from the supported device', rule: 'i2c-identifies-device' },
@@ -228,6 +231,7 @@ void setup() {
 
 void loop() {}
 `,
+          realHardware: builtInLedGuide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'spi-identifies-device', label: 'Read the real identification register (0x71) while the device is selected', rule: 'spi-identifies-device' },

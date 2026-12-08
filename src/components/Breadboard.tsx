@@ -96,6 +96,7 @@ function PhysicalBench({ boardKey, pins, layout: controlled, onLayoutChange, sce
   const [adding, setAdding] = useState(false);
   const [dragPreview, setDragPreview] = useState<{ id: string; x: number; y: number } | null>(null);
   const [legDragPreview, setLegDragPreview] = useState<LegGhost | null>(null);
+  const [snapTargets, setSnapTargets] = useState<BenchPoint[]>([]);
   const [placing, setPlacing] = useState<string | null>(null);
   const [placingPoint, setPlacingPoint] = useState<BenchPoint | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -153,7 +154,7 @@ function PhysicalBench({ boardKey, pins, layout: controlled, onLayoutChange, sce
     const next = current.current;
     if (selection.kind === 'wire') publish({ ...next, wires: next.wires.filter(wire => wire.id !== selection.id) });
     if (selection.kind === 'part') publish({ ...next, components: next.components.filter(part => part.instanceId !== selection.id), wires: next.wires.filter(wire => ![wire.a, wire.b].some(ref => ref.kind === 'component' && ref.instanceId === selection.id)) });
-    setSelection(null); setPending(null); setLocated(null); setHover(null); setRoute([]); setMessage('Removed. Undo restores your last edit.');
+    setSelection(null); setPending(null); setLocated(null); setHover(null); setRoute([]); setMessage('✓ Removed. Press Ctrl/⌘+Z to undo.');
   }
   const setViewport = useCallback((next: View) => { viewRef.current = next; setView(next); }, []);
   const fit = useCallback(() => {
@@ -217,7 +218,7 @@ function PhysicalBench({ boardKey, pins, layout: controlled, onLayoutChange, sce
         setMessage(`${ref.pinId} is inserted in ${part.holes[ref.pinId]}. Connect a free hole in the same strip.`); return;
       }
     }
-    if (!pending) { setPending(ref); setRoute([]); setMessage(`Connecting ${describeRef(ref, layout, boardKey)} → choose destination. Click empty bench to add a bend.`); return; }
+    if (!pending) { setPending(ref); setRoute([]); setMessage(`● Connecting from ${describeRef(ref, layout, boardKey)} — click destination to complete wire, or click empty bench to add a bend.`); return; }
     if (samePinRef(pending, ref)) { setPending(null); setRoute([]); setMessage('Jumper cancelled.'); return; }
     if (layout.wires.some(wire => samePinRef(wire.a, pending) && samePinRef(wire.b, ref) || samePinRef(wire.b, pending) && samePinRef(wire.a, ref))) { setMessage('Those terminals already have a jumper.'); return; }
     if (layout.wires.length >= 128) { setMessage('The bench supports 128 jumpers. Remove one before adding another.'); return; }
@@ -226,7 +227,7 @@ function PhysicalBench({ boardKey, pins, layout: controlled, onLayoutChange, sce
     const issues = placementIssues(next);
     if (issues.length) { setMessage(issues[0]); return; }
     publish(next); setPending(null); setRoute([]); setCursor(null); setSelection({ kind: 'wire', id: wire.id });
-    setMessage(`Connected ${describeRef(wire.a, layout, boardKey)} → ${describeRef(wire.b, layout, boardKey)}.`);
+    setMessage(`✓ Connected ${describeRef(wire.a, layout, boardKey)} → ${describeRef(wire.b, layout, boardKey)}. Click another pin to start a new wire.`);
   }
   function trySeat(componentId: string, anchor: BenchPoint): Record<string, string> | null {
     const definition = PARTS.get(componentId);
@@ -313,15 +314,44 @@ function PhysicalBench({ boardKey, pins, layout: controlled, onLayoutChange, sce
         const raw = { x: (point.x - state.start.x) / state.view.scale, y: (point.y - state.start.y) / state.view.scale };
         const reach = Math.hypot(raw.x, raw.y);
         const clamped = reach > MAX_LEG_REACH ? { x: raw.x * MAX_LEG_REACH / reach, y: raw.y * MAX_LEG_REACH / reach } : raw;
-        setLegDragPreview({ instanceId: state.leg.instanceId, pinId: state.leg.pinId, x: origin.x + clamped.x, y: origin.y + clamped.y });
+        const ghostPoint = { x: origin.x + clamped.x, y: origin.y + clamped.y };
+        setLegDragPreview({ instanceId: state.leg.instanceId, pinId: state.leg.pinId, ...ghostPoint });
+        // Find nearest snap target for visual feedback
+        let nearest: BenchPoint | null = null, nearestDist = Infinity;
+        for (const hole of BREADBOARD_HOLES) {
+          if (occupied.has(hole.id)) continue;
+          const d = pointDistance(hole, ghostPoint);
+          if (d < nearestDist && d <= 30) { nearestDist = d; nearest = hole; }
+        }
+        setSnapTargets(nearest ? [nearest] : []);
       }
-    } else if (state.part) setDragPreview({ id: state.part, x: (point.x - state.start.x) / state.view.scale, y: (point.y - state.start.y) / state.view.scale });
-    else setViewport({ ...state.view, x: state.view.x + point.x - state.start.x, y: state.view.y + point.y - state.start.y });
+    } else if (state.part) {
+      const delta = { x: (point.x - state.start.x) / state.view.scale, y: (point.y - state.start.y) / state.view.scale };
+      setDragPreview({ id: state.part, ...delta });
+      // Compute snap targets for all leads when dragging full part
+      const partData = current.current.components.find(c => c.instanceId === state.part);
+      if (partData) {
+        const targets: BenchPoint[] = [];
+        const usedHoles = new Set(occupied.keys());
+        for (const pin of PARTS.get(partData.componentId)?.pins ?? []) {
+          const old = componentPinPoint(partData, pin.id); if (!old) continue;
+          const desired = { x: old.x + delta.x, y: old.y + delta.y };
+          let nearest: BenchPoint | null = null, nearestDist = Infinity;
+          for (const hole of BREADBOARD_HOLES) {
+            if (usedHoles.has(hole.id)) continue;
+            const d = pointDistance(hole, desired);
+            if (d < nearestDist && d <= 25) { nearestDist = d; nearest = hole; }
+          }
+          if (nearest) { targets.push(nearest); usedHoles.add((nearest as typeof BREADBOARD_HOLES[0]).id); }
+        }
+        setSnapTargets(targets);
+      }
+    } else setViewport({ ...state.view, x: state.view.x + point.x - state.start.x, y: state.view.y + point.y - state.start.y });
   }
   function pointerUp(event: ReactPointerEvent<HTMLDivElement>, cancelled = false) {
     pointers.current.delete(event.pointerId);
-    if (pinch.current) { if (pointers.current.size < 2) pinch.current = null; drag.current = null; setDragPreview(null); setLegDragPreview(null); return; }
-    const state = drag.current; drag.current = null; setDragPreview(null); setLegDragPreview(null);
+    if (pinch.current) { if (pointers.current.size < 2) pinch.current = null; drag.current = null; setDragPreview(null); setLegDragPreview(null); setSnapTargets([]); return; }
+    const state = drag.current; drag.current = null; setDragPreview(null); setLegDragPreview(null); setSnapTargets([]);
     if (!state || state.pointerId !== event.pointerId || cancelled) return;
     if (state.leg) {
       if (!state.moved) return;
@@ -333,10 +363,10 @@ function PhysicalBench({ boardKey, pins, layout: controlled, onLayoutChange, sce
       const desired = { x: origin.x + clamped.x, y: origin.y + clamped.y };
       let closest = BREADBOARD_HOLES[0], distance = Infinity;
       for (const hole of BREADBOARD_HOLES) { const d = pointDistance(hole, desired); if (d < distance) { distance = d; closest = hole; } }
-      if (distance > 17) { setMessage('Lead released without reaching a free hole. No change made.'); return; }
+      if (distance > 17) { setMessage('⚠ Lead released too far from any hole. Drag closer to a socket to connect.'); return; }
       const holes = { ...legPart.holes, [state.leg.pinId]: closest.id };
       const label = PARTS.get(legPart.componentId)?.pins.find(pin => pin.id === state.leg!.pinId)?.label ?? state.leg.pinId;
-      if (updatePart(legPart.instanceId, { holes })) setMessage(`${label} lead moved to ${closest.id}. The rest of the part stayed put.`);
+      if (updatePart(legPart.instanceId, { holes })) setMessage(`✓ ${label} lead moved to ${closest.id}. The rest of the part stayed in place.`);
       return;
     }
     if (!state.part) return;
@@ -358,26 +388,33 @@ function PhysicalBench({ boardKey, pins, layout: controlled, onLayoutChange, sce
       holes[pin.id] = closest.id;
     }
     if (allSeated) {
-      if (updatePart(part.instanceId, { holes })) setMessage('Leads inserted. Their breadboard strips now determine the connections.');
+      if (updatePart(part.instanceId, { holes })) setMessage(`✓ ${PARTS.get(part.componentId)?.name ?? 'Part'} seated. Leads now connect to strips ${Object.values(holes).join(' and ')}.`);
     } else {
       const center = componentCenter(part); const desired = { x: center.x + delta.x, y: center.y + delta.y };
       const inside = desired.x > 500 && desired.x < 1330 && desired.y > 160 && desired.y < 590;
-      if (inside) setMessage('Align each lead with a hole, or choose exact holes in the part inspector. No placement changed.');
-      else if (updatePart(part.instanceId, { holes: {}, x: Math.max(20, Math.min(1300, desired.x - 13)), y: Math.max(60, Math.min(690, desired.y - 18)) })) setMessage('Part lifted off the breadboard. Its old strip connections are disconnected.');
+      if (inside) setMessage('⚠ Leads not aligned with holes. Move closer to snap into place, or use the part inspector for exact placement.');
+      else if (updatePart(part.instanceId, { holes: {}, x: Math.max(20, Math.min(1300, desired.x - 13)), y: Math.max(60, Math.min(690, desired.y - 18)) })) setMessage('Part lifted off breadboard. Drag it back to reconnect, or use the inspector to place leads manually.');
     }
   }
   function sceneClick(event: React.MouseEvent<HTMLDivElement>) {
     if (suppressClick.current) { suppressClick.current = false; return; }
     if ((event.target as Element).closest('[data-endpoint],[data-part-id],[data-wire-id],.bench-hud')) return;
-    if (pending && mode === 'wire') { if (route.length < 16) setRoute(points => [...points, worldPoint(pointerPoint(event))]); }
+    if (pending && mode === 'wire') {
+      if (route.length < 16) {
+        setRoute(points => [...points, worldPoint(pointerPoint(event))]);
+        setMessage(`● Bend ${route.length + 1} added. Click destination to complete, or add more bends.`);
+      } else {
+        setMessage('Maximum 16 bends per wire. Click a destination to complete.');
+      }
+    }
     else { setSelection(null); setLocated(null); }
   }
   function keyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (editable(event.target)) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (placing) { setPlacing(null); setPlacingPoint(null); setMessage('Placement cancelled.'); }
-      else if (pending) { setPending(null); setRoute([]); setMessage('Jumper cancelled.'); }
+      if (placing) { setPlacing(null); setPlacingPoint(null); setMessage('Placement cancelled. Click + Parts to try again.'); }
+      else if (pending) { setPending(null); setRoute([]); setMessage('Wire cancelled. Click a pin to start a new connection.'); }
       else if (finder || adding) { setFinder(false); setAdding(false); }
       else if (expanded) { setExpanded(false); expandButton.current?.focus(); }
       else setSelection(null);
@@ -463,7 +500,7 @@ function PhysicalBench({ boardKey, pins, layout: controlled, onLayoutChange, sce
     {finder && <section className="bench-finder" aria-label="Pin finder"><div><strong>Find a pin or hole</strong><button type="button" aria-label="Close pin finder" onClick={() => setFinder(false)}><X size={17} /></button></div><input autoFocus type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="D8, GND, anode, c19…" aria-label="Search pins and holes" /><p>Locate first, then select the highlighted socket to wire it.</p><div className="bench-finder-results">{findResults.map(result => <button key={pinRefKey(result.ref)} type="button" onClick={() => locate(result.ref)}>{result.label}<span>Locate ↗</span></button>)}{!findResults.length && <p>No matching pin or hole. Try D8, GND, or a hole such as c19.</p>}</div></section>}
     {adding && <section className="bench-parts-bin" aria-label="Component parts bin">{BREADBOARD_PARTS.filter(part => !scenario || scenario.allowedParts.includes(part.id)).map(part => <button key={part.id} type="button" aria-pressed={placing === part.id} onClick={() => { setPlacing(part.id); setAdding(false); setPlacingPoint(null); setPending(null); setRoute([]); setMessage(`Click the breadboard to place the ${part.name}. Press Escape to cancel.`); }}>{part.id === 'resistor' ? <svg viewBox="0 0 64 30" aria-hidden="true"><path d="M1 15H63" stroke="#89979a" strokeWidth="3" /><rect x="17" y="6" width="30" height="18" rx="6" fill="#dfc18b" /><path d="M24 6V24 M31 6V24" stroke="#c74437" strokeWidth="4" /></svg> : part.id === 'led' ? <svg viewBox="0 0 64 30" aria-hidden="true"><path d="M27 18V29 M37 18V29" stroke="#89979a" strokeWidth="2" /><path d="M21 20V12A11 11 0 0 1 43 12V20Z" fill="#c5473f" /></svg> : <span className="bench-module-preview" aria-hidden="true" />}<span>{part.name}</span></button>)}</section>}
     <div className="bench-scene-wrap" hidden={explain}>
-      <div ref={canvas} className={`bench-scene${mode === 'pan' ? ' is-pan' : ''}${placing ? ' is-placing' : ''}`} tabIndex={0} aria-label="Circuit canvas. Plus and minus zoom; arrows pan; Home fits the circuit. Use Find a pin for keyboard wiring." onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={event => pointerUp(event)} onPointerCancel={event => pointerUp(event, true)} onLostPointerCapture={event => { pointers.current.delete(event.pointerId); }} onClick={sceneClick} onKeyUp={event => { if (event.code === 'Space') space.current = false; }} onBlur={() => { space.current = false; }}>
+      <div ref={canvas} className={`bench-scene${mode === 'pan' ? ' is-pan' : ''}${placing ? ' is-placing' : ''}${pending ? ' has-pending' : ''}`} tabIndex={0} aria-label="Circuit canvas. Plus and minus zoom; arrows pan; Home fits the circuit. Use Find a pin for keyboard wiring." onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={event => pointerUp(event)} onPointerCancel={event => pointerUp(event, true)} onLostPointerCapture={event => { pointers.current.delete(event.pointerId); }} onClick={sceneClick} onKeyUp={event => { if (event.code === 'Space') space.current = false; }} onBlur={() => { space.current = false; }}>
         <svg className="bench-world" width="100%" height="100%" aria-label="Arduino and solderless breadboard physical wiring surface">
           <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
             <BenchBoard boardKey={boardKey} pins={pins} />
@@ -479,20 +516,35 @@ function PhysicalBench({ boardKey, pins, layout: controlled, onLayoutChange, sce
             {layout.wires.map((wire, index) => {
               const a = endpointPoint(wire.a), b = endpointPoint(wire.b); if (!a || !b) return null;
               const d = wirePath([a, ...(wire.bends ?? []), b], (index % 4) * 8);
-              return <g key={wire.id} data-wire-id={wire.id} className={`bench-jumper${selectedWire?.id === wire.id ? ' is-selected' : ''}`} onClick={event => { event.stopPropagation(); if (suppressClick.current) { suppressClick.current = false; return; } setSelection({ kind: 'wire', id: wire.id }); setLocated(null); setMessage(`Jumper ${index + 1} selected. Delete removes it; Undo restores it.`); }}>
-                <title>Jumper {index + 1}: {describeRef(wire.a, layout, boardKey)} → {describeRef(wire.b, layout, boardKey)}</title>
-                <path d={d} className="bench-wire-hit" /><path d={d} className="bench-wire-outline" /><path d={d} stroke={wire.status === 'overvoltage' ? '#ce493e' : wire.color ?? WIRE_COLORS[index % WIRE_COLORS.length]} className="bench-wire-color" />
-                <circle cx={a.x} cy={a.y} r="4" fill="#3d4445" /><circle cx={b.x} cy={b.y} r="4" fill="#3d4445" />
+              const isError = wire.status === 'overvoltage';
+              const isSelected = selectedWire?.id === wire.id;
+              return <g key={wire.id} data-wire-id={wire.id} className={`bench-jumper${isSelected ? ' is-selected' : ''}${isError ? ' bench-wire-error' : ''}`} onClick={event => { event.stopPropagation(); if (suppressClick.current) { suppressClick.current = false; return; } setSelection({ kind: 'wire', id: wire.id }); setLocated(null); setMessage(`Jumper ${index + 1} selected. Delete removes it; Undo restores it.`); }}>
+                <title>Jumper {index + 1}: {describeRef(wire.a, layout, boardKey)} → {describeRef(wire.b, layout, boardKey)}{isError ? ' (overvoltage warning)' : ''}</title>
+                <path d={d} className="bench-wire-hit" /><path d={d} className="bench-wire-outline" /><path d={d} stroke={isError ? '#ce493e' : wire.color ?? WIRE_COLORS[index % WIRE_COLORS.length]} className="bench-wire-color" />
+                <circle cx={a.x} cy={a.y} r="4" fill={isError ? '#ce493e' : '#3d4445'} /><circle cx={b.x} cy={b.y} r="4" fill={isError ? '#ce493e' : '#3d4445'} />
               </g>;
             })}
-            {layout.components.map(part => <g key={part.instanceId} transform={dragPreview?.id === part.instanceId ? `translate(${dragPreview.x} ${dragPreview.y})` : undefined} opacity={dragPreview?.id === part.instanceId ? .7 : 1}><BenchPart part={part} lit={scenario ? !!inspection?.passed && pins[scenario.outputPin] === 1 : lit?.get(part.instanceId) ?? false} selected={selectedPart?.instanceId === part.instanceId} onSelect={() => { setSelection({ kind: 'part', id: part.instanceId }); setLocated(null); }} />{PARTS.get(part.componentId)?.pins.map(pin => {
+            {layout.components.map(part => {
+              const isDragging = dragPreview?.id === part.instanceId;
+              const isSelected = selectedPart?.instanceId === part.instanceId;
+              return <g key={part.instanceId} transform={isDragging ? `translate(${dragPreview.x} ${dragPreview.y})` : undefined} className={isDragging ? 'bench-part-dragging' : undefined} opacity={isDragging ? .75 : 1}><BenchPart part={part} lit={scenario ? !!inspection?.passed && pins[scenario.outputPin] === 1 : lit?.get(part.instanceId) ?? false} selected={isSelected} onSelect={() => { setSelection({ kind: 'part', id: part.instanceId }); setLocated(null); }} />{PARTS.get(part.componentId)?.pins.map(pin => {
               const seated = componentPinPoint(part, pin.id); if (!seated) return null;
               const ghost = legDragPreview?.instanceId === part.instanceId && legDragPreview.pinId === pin.id ? legDragPreview : null;
-              return <g key={pin.id}>{ghost && <line x1={seated.x} y1={seated.y} x2={ghost.x} y2={ghost.y} className="bench-lead-stretch" />}{endpoint({ kind: 'component', instanceId: part.instanceId, pinId: pin.id }, ghost ?? seated)}</g>;
-            })}</g>)}
+              return <g key={pin.id}>{ghost && <><line x1={seated.x} y1={seated.y} x2={ghost.x} y2={ghost.y} className="bench-lead-stretch" /><circle cx={ghost.x} cy={ghost.y} r="8" fill="none" stroke="var(--accent)" strokeWidth="2" strokeDasharray="3 2" opacity=".7" /></>}{endpoint({ kind: 'component', instanceId: part.instanceId, pinId: pin.id }, ghost ?? seated)}</g>;
+            })}</g>;
+            })}
             {placing && placingPoint && <g className="bench-placing-ghost"><BenchPart part={{ instanceId: '__placing__', componentId: placing, x: placingPoint.x, y: placingPoint.y, holes: {} }} lit={false} selected={false} onSelect={() => {}} /></g>}
+            {/* Snap target indicators when dragging */}
+            {snapTargets.map((target, i) => <g key={i} className="bench-snap-indicator">
+              <circle cx={target.x} cy={target.y} r="12" fill="none" stroke="var(--accent)" strokeWidth="2" opacity=".6"><animate attributeName="r" values="10;14;10" dur=".8s" repeatCount="indefinite" /></circle>
+              <circle cx={target.x} cy={target.y} r="4" fill="var(--accent)" opacity=".8" />
+            </g>)}
             {boardPins.map(pin => { const point = boardPinPoint(boardKey, pin.id); return point ? endpoint({ kind: 'board', pinId: pin.id }, point) : null; })}
-            {from && cursor && <path d={wirePath([from, ...route, cursor])} stroke={color} className="bench-wire-preview" />}
+            {from && cursor && <>
+              <path d={wirePath([from, ...route, cursor])} stroke={color} className="bench-wire-preview" />
+              {route.map((bend, i) => <circle key={i} cx={bend.x} cy={bend.y} r="5" fill={color} opacity=".7"><animate attributeName="r" values="5;6;5" dur="1s" repeatCount="indefinite" /></circle>)}
+              <circle cx={from.x} cy={from.y} r="6" fill={color} opacity=".85" />
+            </>}
           </g>
         </svg>
       </div>

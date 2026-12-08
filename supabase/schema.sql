@@ -1,202 +1,119 @@
--- Firmware Academy cloud progress. Apply with an administrative Supabase role.
--- Re-runnable bootstrap migration; see README.md for the write/timestamp contract.
-begin;
+-- Firmware Academy initial Supabase schema.
+-- Run this in the Supabase SQL editor after creating the project.
 
-create table if not exists public.learning_progress (
-  user_id uuid not null references auth.users(id) on delete cascade,
-  course_id text not null check (length(btrim(course_id)) > 0),
-  payload jsonb not null check (jsonb_typeof(payload) = 'object'),
-  updated_at timestamptz not null default now(),
-  primary key (user_id, course_id)
-);
+create extension if not exists pgcrypto;
 
-create table if not exists public.projects (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
-  name text not null check (length(btrim(name)) > 0),
-  profile_id text not null check (length(btrim(profile_id)) > 0),
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  display_name text,
+  avatar_url text,
+  xp integer not null default 0 check (xp >= 0),
+  level integer not null default 1 check (level >= 1),
+  current_streak integer not null default 0 check (current_streak >= 0),
+  longest_streak integer not null default 0 check (longest_streak >= 0),
+  timezone text,
+  last_activity_date date,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
-create table if not exists public.project_files (
-  project_id uuid not null references public.projects(id) on delete cascade,
-  path text not null check (length(btrim(path)) > 0),
-  contents text not null,
-  updated_at timestamptz not null default now(),
-  primary key (project_id, path)
+create table if not exists public.user_progress (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  course_id text not null,
+  unit_id text not null,
+  lesson_id text not null,
+  step_id text not null,
+  completed_at timestamptz not null default now(),
+  attempts integer not null default 1 check (attempts >= 1),
+  perfect boolean not null default false,
+  unique (user_id, course_id, lesson_id, step_id)
 );
 
-create table if not exists public.streaks (
-  user_id uuid primary key references auth.users(id) on delete cascade,
-  last_active_day date,
-  count integer not null default 0 check (count >= 0),
-  weekly date[] not null default '{}'::date[],
+create table if not exists public.user_drafts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  course_id text not null,
+  lesson_id text not null,
+  step_id text not null,
+  source text,
+  circuit jsonb,
+  prediction text,
   updated_at timestamptz not null default now(),
-  check (array_position(weekly, null) is null)
+  unique (user_id, course_id, lesson_id, step_id)
 );
 
--- Other per-user lookups are covered by the leading columns of their PKs.
--- project_files' PK also covers its FK and the ownership-policy lookup.
-create index if not exists projects_user_updated_at_idx
-  on public.projects (user_id, updated_at desc);
+create table if not exists public.user_projects (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  name text not null,
+  environment text not null,
+  files jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint max_project_name_length check (char_length(name) <= 80)
+);
 
--- A full snapshot is required; circuit internals and course-specific IDs remain
--- client-validated. Unknown keys are retained for forward compatibility.
-create or replace function public.valid_learning_progress(value jsonb)
-returns boolean
-language plpgsql immutable strict
-set search_path = ''
-as $$
-begin
-  if jsonb_typeof(value) is distinct from 'object'
-     or value -> 'version' is distinct from '1'::jsonb
-     or jsonb_typeof(value -> 'lessonId') is distinct from 'string'
-     or jsonb_typeof(value -> 'stepId') is distinct from 'string'
-     or jsonb_typeof(value -> 'completedSteps') is distinct from 'array'
-     or jsonb_typeof(value -> 'drafts') is distinct from 'object'
-     or jsonb_typeof(value -> 'predictions') is distinct from 'object'
-     or (value ? 'circuits' and jsonb_typeof(value -> 'circuits') is distinct from 'object')
-  then
-    return false;
-  end if;
-  return not exists (
-    select 1 from jsonb_array_elements(value -> 'completedSteps') as step(item)
-    where jsonb_typeof(item) <> 'string'
-  ) and not exists (
-    select 1 from (
-      select item from jsonb_each(value -> 'drafts') as draft(key, item)
-      union all
-      select item from jsonb_each(value -> 'predictions') as prediction(key, item)
-    ) as entries
-    where jsonb_typeof(item) <> 'string'
-  );
-end;
-$$;
+create table if not exists public.xp_events (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  reason text not null,
+  course_id text,
+  lesson_id text,
+  step_id text,
+  xp integer not null check (xp > 0),
+  created_at timestamptz not null default now(),
+  unique (user_id, reason, course_id, lesson_id, step_id)
+);
 
--- Shared timestamp contract: inserts default to server time; updates explicitly
--- carry the client mutation timestamp. NULL requests a fresh server timestamp.
--- Ties keep the existing row. This makes retries idempotent and rejects stale
--- metadata/file/streak snapshots rather than replacing newer values.
-create or replace function public.keep_latest_sync_row()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
+create or replace function public.set_updated_at()
+returns trigger language plpgsql as $$
 begin
-  new.updated_at := coalesce(new.updated_at, statement_timestamp());
-  if tg_op = 'UPDATE' then
-    if new.updated_at <= old.updated_at then
-      return old;
-    end if;
-  end if;
+  new.updated_at = now();
   return new;
 end;
 $$;
 
--- Runs inside the row lock acquired by UPDATE / ON CONFLICT DO UPDATE, so the
--- union and timestamp comparison cannot race with another writer's upsert.
-create or replace function public.merge_learning_progress()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
-declare
-  incoming_at timestamptz;
-  completed jsonb;
+drop trigger if exists profiles_set_updated_at on public.profiles;
+create trigger profiles_set_updated_at before update on public.profiles
+for each row execute function public.set_updated_at();
+
+drop trigger if exists user_drafts_set_updated_at on public.user_drafts;
+create trigger user_drafts_set_updated_at before update on public.user_drafts
+for each row execute function public.set_updated_at();
+
+drop trigger if exists user_projects_set_updated_at on public.user_projects;
+create trigger user_projects_set_updated_at before update on public.user_projects
+for each row execute function public.set_updated_at();
+
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  if new.payload is null or not public.valid_learning_progress(new.payload) then
-    raise exception 'Invalid LearningProgress v1 snapshot' using errcode = '23514';
-  end if;
-  new.updated_at := coalesce(new.updated_at, statement_timestamp());
-  if tg_op = 'UPDATE' then
-    incoming_at := new.updated_at;
-    select coalesce(jsonb_agg(item order by item), '[]'::jsonb) into completed
-    from (
-      select distinct item
-      from jsonb_array_elements(
-        (old.payload -> 'completedSteps') || (new.payload -> 'completedSteps')
-      ) as steps(item)
-    ) as unique_steps;
-    -- Existing snapshot wins ties. Only completions may flow from a stale write.
-    if incoming_at <= old.updated_at then
-      new.payload := old.payload;
-    end if;
-    new.payload := jsonb_set(new.payload, '{completedSteps}', completed);
-    new.updated_at := greatest(old.updated_at, incoming_at);
-  end if;
+  insert into public.profiles (id, display_name, avatar_url)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name', new.raw_user_meta_data->>'user_name', new.email),
+    coalesce(new.raw_user_meta_data->>'avatar_url', new.raw_user_meta_data->>'picture')
+  )
+  on conflict (id) do nothing;
   return new;
 end;
 $$;
 
-drop trigger if exists learning_progress_merge on public.learning_progress;
-create trigger learning_progress_merge
-  before insert or update on public.learning_progress
-  for each row execute function public.merge_learning_progress();
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+for each row execute function public.handle_new_user();
 
-drop trigger if exists projects_sync_timestamp on public.projects;
-create trigger projects_sync_timestamp
-  before insert or update on public.projects
-  for each row execute function public.keep_latest_sync_row();
+alter table public.profiles enable row level security;
+alter table public.user_progress enable row level security;
+alter table public.user_drafts enable row level security;
+alter table public.user_projects enable row level security;
+alter table public.xp_events enable row level security;
 
-drop trigger if exists project_files_sync_timestamp on public.project_files;
-create trigger project_files_sync_timestamp
-  before insert or update on public.project_files
-  for each row execute function public.keep_latest_sync_row();
+create policy "profiles are readable by owner" on public.profiles for select using (auth.uid() = id);
+create policy "profiles are updatable by owner" on public.profiles for update using (auth.uid() = id) with check (auth.uid() = id);
 
-drop trigger if exists streaks_sync_timestamp on public.streaks;
-create trigger streaks_sync_timestamp
-  before insert or update on public.streaks
-  for each row execute function public.keep_latest_sync_row();
-
-alter table public.learning_progress enable row level security;
-alter table public.projects enable row level security;
-alter table public.project_files enable row level security;
-alter table public.streaks enable row level security;
-
--- FOR ALL covers SELECT, INSERT, UPDATE, DELETE. USING protects existing rows;
--- WITH CHECK protects inserts and prevents transferring rows to another owner.
-drop policy if exists learning_progress_owner on public.learning_progress;
-create policy learning_progress_owner on public.learning_progress
-  for all to authenticated
-  using (user_id = (select auth.uid()))
-  with check (user_id = (select auth.uid()));
-
-drop policy if exists projects_owner on public.projects;
-create policy projects_owner on public.projects
-  for all to authenticated
-  using (user_id = (select auth.uid()))
-  with check (user_id = (select auth.uid()));
-
-drop policy if exists streaks_owner on public.streaks;
-create policy streaks_owner on public.streaks
-  for all to authenticated
-  using (user_id = (select auth.uid()))
-  with check (user_id = (select auth.uid()));
-
--- Files deliberately have no duplicate user_id; ownership follows the parent.
--- The projects query is itself subject to projects_owner RLS.
-drop policy if exists project_files_owner on public.project_files;
-create policy project_files_owner on public.project_files
-  for all to authenticated
-  using (exists (
-    select 1 from public.projects as project
-    where project.id = project_id and project.user_id = (select auth.uid())
-  ))
-  with check (exists (
-    select 1 from public.projects as project
-    where project.id = project_id and project.user_id = (select auth.uid())
-  ));
-
--- Supabase projects may have permissive default grants. Explicitly remove
--- anonymous/public access; never ship a service-role key to a browser.
-revoke all on table public.learning_progress, public.projects,
-  public.project_files, public.streaks from public, anon, authenticated;
-grant select, insert, update, delete on table public.learning_progress,
-  public.projects, public.project_files, public.streaks to authenticated;
-revoke all on function public.valid_learning_progress(jsonb) from public, anon;
-grant execute on function public.valid_learning_progress(jsonb) to authenticated;
-revoke all on function public.keep_latest_sync_row() from public, anon, authenticated;
-revoke all on function public.merge_learning_progress() from public, anon, authenticated;
-
-commit;
+create policy "progress owner access" on public.user_progress for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "draft owner access" on public.user_drafts for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "project owner access" on public.user_projects for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "xp owner access" on public.xp_events for select using (auth.uid() = user_id);

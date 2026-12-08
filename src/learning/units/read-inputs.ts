@@ -1,4 +1,5 @@
 import type { CourseUnit } from '../types';
+import { buttonD2Guide } from '../hardware-guides';
 
 export const readInputsUnit: CourseUnit = {
   id: 'read-inputs',
@@ -64,6 +65,7 @@ void loop() {
   // Read D2, then drive D13 to match: LOW reading -> LED on.
 }
 `,
+          realHardware: buttonD2Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'mirrors-input', label: 'Light D13 exactly while D2 reads LOW (pressed)', rule: 'mirrors-input' },
@@ -139,6 +141,7 @@ void loop() {
   // Update lastReading, then write ledOn to D13.
 }
 `,
+          realHardware: buttonD2Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'toggles-per-press', label: 'Toggle D13 exactly once per press, not per press and release', rule: 'toggles-per-press' },
@@ -216,6 +219,7 @@ void loop() {
   // press, increment count and print it. Always update lastReading.
 }
 `,
+          realHardware: buttonD2Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'debounced-count', label: 'Report the real debounced press count over Serial', rule: 'debounced-count' },

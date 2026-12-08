@@ -1,4 +1,5 @@
 import type { CourseUnit } from '../types';
+import { potentiometerA0Guide, pwmLedD9Guide } from '../hardware-guides';
 
 const BRIGHTNESS_INPUT = { pin: 14, label: 'Simulated brightness control (A0)', min: 0, max: 5 };
 
@@ -64,6 +65,7 @@ void setup() {
 
 void loop() {}
 `,
+          realHardware: pwmLedD9Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'duty-cycle-match', label: 'Produce a measured duty cycle of about 75% on D9', rule: 'duty-cycle-match', pin: 9, highMs: 75 },
@@ -137,6 +139,7 @@ void loop() {
 }
 `,
           analogInput: BRIGHTNESS_INPUT,
+          realHardware: potentiometerA0Guide,
           goals: [
             { id: 'build', label: 'Build the sketch successfully', rule: 'build' },
             { id: 'duty-tracks-input', label: 'Track the applied voltage proportionally in the measured D9 duty cycle', rule: 'duty-tracks-input', pin: 9 },
