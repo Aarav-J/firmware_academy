@@ -4,8 +4,8 @@ import { arduinoCourse } from '../course';
 import { STREAK_KEY } from '../LearnerHome';
 import { notifyLearningStorage } from '../syncStorage';
 import { courseLessons, decodeProgress, initialProgress, PROGRESS_STORAGE_KEY } from '../progress';
-import { initProgressSync, mergeProgress, mergeStreaks, type ProgressSyncController } from '../progressSync';
-import { deleteProject, PROJECT_FILES_PREFIX, PROJECT_LIST_KEY, saveProjectFiles } from '../projects';
+import { accountProgressKey, initProgressSync, mergeProgress, mergeStreaks, type ProgressSyncController } from '../progressSync';
+import { deleteProject, PROJECT_FILES_PREFIX, PROJECT_FILES_TOMBSTONES_PREFIX, PROJECT_LIST_KEY, saveProjectFiles } from '../projects';
 import type { LearningProgress } from '../types';
 import { stepKey } from '../types';
 
@@ -62,7 +62,7 @@ it('merges streak days without doubling same-day activity', () => {
 /** Small thenable PostgREST fake; tests exercise scheduling, not Supabase internals. */
 function database() {
   const rows: Record<string, Record<string, unknown>[]> = { learning_progress: [], projects: [], project_files: [], streaks: [] };
-  const write = vi.fn(async (table: string, payload: Record<string, unknown> | Record<string, unknown>[]) => {
+  const write = vi.fn(async (table: string, payload: Record<string, unknown> | Record<string, unknown>[], _signal: AbortSignal) => {
     const keys = table === 'learning_progress' ? ['user_id', 'course_id'] : table === 'project_files' ? ['project_id', 'path'] : table === 'streaks' ? ['user_id'] : ['id'];
     for (const incoming of structuredClone(Array.isArray(payload) ? payload : [payload])) {
       const index = rows[table].findIndex(row => keys.every(key => row[key] === incoming[key]));
@@ -71,30 +71,39 @@ function database() {
     }
     return { error: null as unknown };
   });
-  const select = vi.fn(async (table: string) => ({ data: structuredClone(rows[table]), error: null as unknown }));
+  const select = vi.fn(async (table: string, _signal: AbortSignal) => ({ data: structuredClone(rows[table]), error: null as unknown }));
+  const remove = vi.fn((table: string, matches: (row: Record<string, unknown>) => boolean) => {
+    rows[table] = rows[table].filter(row => !matches(row));
+  });
   const client = {
     from(table: string) {
-      const filters: [string, unknown][] = [];
+      const filters: ((row: Record<string, unknown>) => boolean)[] = [];
       let deleting = false;
-      const selected = async (single = false) => {
-        const result = await select(table);
-        const matches = (row: Record<string, unknown>) => filters.every(([key, value]) => row[key] === value);
+      let single = false;
+      let signal: AbortSignal;
+      let payload: Record<string, unknown> | Record<string, unknown>[] | undefined;
+      const execute = async () => {
+        if (payload) return write(table, payload, signal);
+        const result = await select(table, signal);
+        const matches = (row: Record<string, unknown>) => filters.every(filter => filter(row));
         const data = result.data.filter(matches);
-        if (deleting) rows[table] = rows[table].filter(row => !matches(row));
+        if (deleting) remove(table, matches);
         return { ...result, data: single ? data[0] ?? null : data };
       };
       const query = {
         select() { return query; },
         delete() { deleting = true; return query; },
-        eq(key: string, value: unknown) { filters.push([key, value]); return query; },
-        maybeSingle: () => selected(true),
-        then(resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) { return selected().then(resolve, reject); },
-        upsert(payload: Record<string, unknown> | Record<string, unknown>[]) { return write(table, payload); },
+        eq(key: string, value: unknown) { filters.push(row => row[key] === value); return query; },
+        lte(key: string, value: string) { filters.push(row => String(row[key]) <= value); return query; },
+        maybeSingle() { single = true; return query; },
+        abortSignal(value: AbortSignal) { signal = value; return query; },
+        then(resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) { return execute().then(resolve, reject); },
+        upsert(value: Record<string, unknown> | Record<string, unknown>[]) { payload = value; return query; },
       };
       return query;
     },
   } as unknown as SupabaseClient;
-  return { rows, write, select, client };
+  return { rows, write, select, remove, client };
 }
 
 let controller: ProgressSyncController | undefined;
@@ -128,6 +137,32 @@ function start(db: ReturnType<typeof database>) {
 }
 
 describe('sync controller', () => {
+  it('never modifies the legacy guest key while signing in, pushing, or switching accounts', async () => {
+    const db = database();
+    const guest = JSON.stringify(progress({ completedSteps: [completionA] }));
+    localStorage.setItem(PROGRESS_STORAGE_KEY, guest);
+    local = decodeProgress(arduinoCourse, guest);
+    const sync = start(db);
+    sync.onSignIn({ id: 'learner' });
+    await settled();
+    sync.push({ ...local, drafts: { [draftKey]: 'account-only source' } });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(JSON.parse(localStorage.getItem(accountProgressKey('learner'))!).drafts[draftKey]).toBe('account-only source');
+    expect((db.rows.learning_progress[0].payload as LearningProgress).drafts[draftKey]).toBe('account-only source');
+    expect(localStorage.getItem(PROGRESS_STORAGE_KEY)).toBe(guest);
+    // The original controller archived the legacy key inside account snapshots.
+    // Upgrading must not restore that archived value over the migration source.
+    localStorage.setItem('firmware-academy:sync:account:other-account', JSON.stringify({
+      [PROGRESS_STORAGE_KEY]: JSON.stringify(progress({ completedSteps: [completionB] })),
+    }));
+    sync.onSignIn({ id: 'other-account' });
+    await settled();
+    sync.onSignIn({ id: 'learner' });
+    await settled();
+    expect(localStorage.getItem(PROGRESS_STORAGE_KEY)).toBe(guest);
+    expect(local.drafts[draftKey]).toBe('account-only source');
+  });
+
   it('reconciles on sign-in, persists the merge, then debounces the latest draft', async () => {
     const db = database();
     local = progress({ updated_at: older, completedSteps: [completionA], drafts: { [draftKey]: 'local' } });
@@ -137,7 +172,7 @@ describe('sync controller', () => {
     await settled();
     expect(local.completedSteps).toEqual([completionA, completionB]);
     expect(local.drafts[draftKey]).toBe('remote');
-    expect(JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY)!)).toEqual(local);
+    expect(JSON.parse(localStorage.getItem(accountProgressKey('learner'))!)).toEqual(local);
     db.write.mockClear();
     sync.push({ ...local, drafts: { [draftKey]: 'first' } });
     sync.push({ ...local, drafts: { [draftKey]: 'latest' } });
@@ -157,6 +192,7 @@ describe('sync controller', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(db.write).not.toHaveBeenCalled();
     sync.dispose();
+    // LearningApp initially reads the guest key on reload, not the account cache.
     local = decodeProgress(arduinoCourse, localStorage.getItem(PROGRESS_STORAGE_KEY));
     start(db).onSignIn({ id: 'learner' });
     online = true;
@@ -185,12 +221,47 @@ describe('sync controller', () => {
     const sync = start(db);
     sync.onSignIn({ id: 'learner' });
     sync.push(progress({ drafts: { [draftKey]: 'pending' } }));
+    await settled();
     const before = local;
     sync.dispose();
     finish({ data: [], error: null });
     await vi.advanceTimersByTimeAsync(2000);
     expect(db.write).not.toHaveBeenCalled();
     expect(local).toBe(before);
+  });
+
+  it('aborts an in-flight upsert on dispose and ignores even a late successful resolution', async () => {
+    const db = database();
+    let finish!: (value: { error: null }) => void;
+    let signal!: AbortSignal;
+    db.write.mockImplementationOnce((_table, _payload, requestSignal) => {
+      signal = requestSignal;
+      return new Promise(resolve => { finish = resolve; });
+    });
+    const setLocal = vi.fn((value: LearningProgress) => { local = value; });
+    const onSynced = vi.fn();
+    controller = initProgressSync({ supabase: db.client, getLocal: () => local, setLocal, onError: errors, onSynced });
+    controller.onSignIn({ id: 'learner' });
+    await settled();
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal.aborted).toBe(false);
+    const before = local;
+    const cached = localStorage.getItem(accountProgressKey('learner'));
+    setLocal.mockClear();
+    db.select.mockClear();
+    controller.dispose();
+    expect(signal.aborted).toBe(true);
+    // Simulate a transport that resolves despite cancellation: generation guards
+    // still prevent readback, callbacks, cache writes, or React state updates.
+    finish({ error: null });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(local).toBe(before);
+    expect(localStorage.getItem(accountProgressKey('learner'))).toBe(cached);
+    expect(setLocal).not.toHaveBeenCalled();
+    expect(onSynced).not.toHaveBeenCalled();
+    expect(errors).not.toHaveBeenCalled();
+    expect(db.select).not.toHaveBeenCalled();
+    expect(db.write).toHaveBeenCalledTimes(1);
   });
 
   it('merges streaks on sign-in and syncs later activity with its mutation clock', async () => {
@@ -237,6 +308,85 @@ describe('sync controller', () => {
     expect(local.drafts[draftKey]).toBe('racing writer');
     expect(local.completedSteps).toEqual(expect.arrayContaining([completionA, completionB]));
     expect((db.rows.learning_progress[0].payload as LearningProgress).completedSteps).toEqual(expect.arrayContaining([completionA, completionB]));
+  });
+
+  it('deletes synced custom sources on template reset instead of resurrecting them', async () => {
+    const db = database();
+    localStorage.setItem(PROJECT_LIST_KEY, JSON.stringify([{ id: 'project', name: 'Custom', profileId: 'arduino-uno', createdAt: Date.parse(older), updatedAt: Date.parse(older) }]));
+    saveProjectFiles('project', { 'custom.cpp': 'custom source' });
+    start(db).onSignIn({ id: 'learner' });
+    await settled();
+    expect(db.rows.project_files).toEqual([expect.objectContaining({ path: 'custom.cpp', contents: 'custom source' })]);
+    saveProjectFiles('project', {});
+    await settled();
+    expect(db.remove).toHaveBeenCalledWith('project_files', expect.any(Function));
+    expect(db.rows.project_files).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(PROJECT_FILES_PREFIX + 'project')!)).toEqual({});
+    expect(JSON.parse(localStorage.getItem(PROJECT_FILES_TOMBSTONES_PREFIX + 'project')!)).toEqual([]);
+    // A subsequent fetch must not bounce the reset back to the old source.
+    controller!.syncProjectFiles('project');
+    await settled();
+    expect(db.rows.project_files).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(PROJECT_FILES_PREFIX + 'project')!)).toEqual({});
+  });
+
+  it('keeps file deletion intent across offline reloads and retries failed deletes', async () => {
+    const db = database();
+    localStorage.setItem(PROJECT_LIST_KEY, JSON.stringify([{ id: 'project', name: 'Custom', profileId: 'arduino-uno', createdAt: Date.parse(older), updatedAt: Date.parse(older) }]));
+    saveProjectFiles('project', { 'custom.cpp': 'custom source' });
+    start(db).onSignIn({ id: 'learner' });
+    await settled();
+    online = false;
+    saveProjectFiles('project', {});
+    controller!.dispose();
+    expect(JSON.parse(localStorage.getItem(PROJECT_FILES_TOMBSTONES_PREFIX + 'project')!)).toEqual([
+      expect.objectContaining({ path: 'custom.cpp', deleted_at: expect.any(String) }),
+    ]);
+    start(db).onSignIn({ id: 'learner' });
+    online = true;
+    db.remove.mockImplementationOnce(() => { throw new Error('delete failed'); });
+    browser.dispatchEvent(new Event('online'));
+    await settled();
+    expect(errors).toHaveBeenCalledWith(expect.objectContaining({ message: 'delete failed' }));
+    expect(JSON.parse(localStorage.getItem(PROJECT_FILES_PREFIX + 'project')!)).toEqual({});
+    expect(JSON.parse(localStorage.getItem(PROJECT_FILES_TOMBSTONES_PREFIX + 'project')!)).toHaveLength(1);
+    browser.dispatchEvent(new Event('online'));
+    await settled();
+    expect(db.rows.project_files).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(PROJECT_FILES_TOMBSTONES_PREFIX + 'project')!)).toEqual([]);
+  });
+
+  it('preserves a newer remote edit instead of deleting it with an older tombstone', async () => {
+    const db = database();
+    localStorage.setItem(PROJECT_LIST_KEY, JSON.stringify([{ id: 'project', name: 'Custom', profileId: 'arduino-uno', createdAt: Date.parse(older), updatedAt: Date.parse(older) }]));
+    saveProjectFiles('project', { 'custom.cpp': 'local source' });
+    saveProjectFiles('project', {});
+    db.rows.project_files = [{ project_id: 'project', path: 'custom.cpp', contents: 'newer remote source', updated_at: '2026-01-06T00:00:00.000Z' }];
+    start(db).onSignIn({ id: 'learner' });
+    await settled();
+    expect(db.remove).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem(PROJECT_FILES_PREFIX + 'project')!)).toEqual({ 'custom.cpp': 'newer remote source' });
+    expect(JSON.parse(localStorage.getItem(PROJECT_FILES_TOMBSTONES_PREFIX + 'project')!)).toEqual([]);
+  });
+
+  it('does not resurrect a source reset while its upload was in flight', async () => {
+    const db = database();
+    localStorage.setItem(PROJECT_LIST_KEY, JSON.stringify([{ id: 'project', name: 'Custom', profileId: 'arduino-uno', createdAt: Date.parse(older), updatedAt: Date.parse(older) }]));
+    saveProjectFiles('project', { 'custom.cpp': 'custom source' });
+    const write = db.write.getMockImplementation()!;
+    let finish!: () => void;
+    db.write.mockImplementation((table, payload, signal) => table === 'project_files'
+      ? new Promise(resolve => { finish = () => { void write(table, payload, signal).then(resolve); }; })
+      : write(table, payload, signal));
+    start(db).onSignIn({ id: 'learner' });
+    await settled();
+    expect(finish).toBeTypeOf('function');
+    saveProjectFiles('project', {});
+    finish();
+    await settled();
+    expect(db.rows.project_files).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(PROJECT_FILES_PREFIX + 'project')!)).toEqual({});
+    expect(JSON.parse(localStorage.getItem(PROJECT_FILES_TOMBSTONES_PREFIX + 'project')!)).toEqual([]);
   });
 
   it('syncs project metadata and files using the existing plain path-to-source shape', async () => {

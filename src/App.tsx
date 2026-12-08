@@ -411,6 +411,10 @@ export default function App({ learning, project, darkMode, paneDivider }: { lear
 
   function restoreTemplate() {
     if (!profile || !window.confirm(`Restore all ${profile.name} project files? Your saved edits for this profile will be replaced.`)) return;
+    // Record removals before sync can fetch the old remote sources again.
+    if (project) {
+      try { saveProjectFiles(project.id, {}); } catch { /* The template still restores for this visit. */ }
+    }
     setFiles({});
   }
 

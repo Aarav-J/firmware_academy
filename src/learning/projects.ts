@@ -17,6 +17,8 @@ export const PROJECT_DELETIONS_KEY = 'firmware-academy:project-deletions';
 /** Storage key prefix for a locked project's editable files, isolated per project id
  * so two projects on the same environment never share source. */
 export const PROJECT_FILES_PREFIX = 'firmware-academy:project-files:';
+export const PROJECT_FILES_TOMBSTONES_PREFIX = 'firmware-academy:project-files-tombstones:';
+export type ProjectFileTombstone = { path: string; deleted_at: string };
 
 function readList(): SavedProject[] {
   try {
@@ -71,6 +73,7 @@ export function deleteProject(id: string): void {
   try {
     localStorage.removeItem(PROJECT_FILES_PREFIX + id);
     localStorage.removeItem(PROJECT_FILES_PREFIX + id + ':timestamps');
+    localStorage.removeItem(PROJECT_FILES_TOMBSTONES_PREFIX + id);
   } catch { /* Best effort cleanup. */ }
 }
 
@@ -80,12 +83,26 @@ export function saveProjectFiles(id: string, files: Record<string, string>): voi
   const previous: Record<string, string> = JSON.parse(localStorage.getItem(key) || '{}');
   if (JSON.stringify(previous) === JSON.stringify(files)) return;
   const clocks: Record<string, string> = JSON.parse(localStorage.getItem(key + ':timestamps') || '{}');
-  for (const [path, contents] of Object.entries(files)) {
-    if (previous[path] !== contents) {
-      clocks[path] = new Date(Math.max(Date.now(), (Date.parse(clocks[path]) || 0) + 1)).toISOString();
+  const deleted: ProjectFileTombstone[] = JSON.parse(localStorage.getItem(PROJECT_FILES_TOMBSTONES_PREFIX + id) || '[]');
+  const tombstones = new Map(deleted.map(item => [item.path, item.deleted_at]));
+  const nextClock = (path: string) => new Date(Math.max(
+    Date.now(), (Date.parse(clocks[path]) || 0) + 1, (Date.parse(tombstones.get(path) ?? '') || 0) + 1,
+  )).toISOString();
+  for (const path of Object.keys(previous)) {
+    if (!(path in files)) {
+      tombstones.set(path, nextClock(path));
+      delete clocks[path];
     }
   }
-  localStorage.setItem(key, JSON.stringify(files));
+  for (const [path, contents] of Object.entries(files)) {
+    if (previous[path] !== contents) clocks[path] = nextClock(path);
+    tombstones.delete(path);
+  }
+  // Persist deletion intent first, so an offline reset survives a reload.
+  localStorage.setItem(PROJECT_FILES_TOMBSTONES_PREFIX + id, JSON.stringify(
+    [...tombstones].map(([path, deleted_at]) => ({ path, deleted_at })),
+  ));
   localStorage.setItem(key + ':timestamps', JSON.stringify(clocks));
+  localStorage.setItem(key, JSON.stringify(files));
   notifyLearningStorage(key);
 }

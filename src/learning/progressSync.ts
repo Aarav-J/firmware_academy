@@ -1,14 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { arduinoCourse } from './course';
-import { decodeProgress, initialProgress, PROGRESS_STORAGE_KEY } from './progress';
+import { decodeProgress, initialProgress } from './progress';
 import { STREAK_KEY, type StreakState } from './LearnerHome';
-import { PROJECT_DELETIONS_KEY, PROJECT_FILES_PREFIX, PROJECT_LIST_KEY, type SavedProject } from './projects';
+import { PROJECT_DELETIONS_KEY, PROJECT_FILES_PREFIX, PROJECT_FILES_TOMBSTONES_PREFIX, PROJECT_LIST_KEY, type ProjectFileTombstone, type SavedProject } from './projects';
 import { notifyLearningStorage, subscribeLearningStorage } from './syncStorage';
 import type { LearningProgress, ProgressTimestamps } from './types';
 
 const EPOCH = '1970-01-01T00:00:00.000Z';
 const OWNER_KEY = 'firmware-academy:sync:owner';
 const ACCOUNT_PREFIX = 'firmware-academy:sync:account:';
+export const accountProgressKey = (id: string) => `firmware-academy:learning:arduino:account:${id}:v1`;
 const groups = ['drafts', 'predictions', 'circuits'] as const;
 const time = (value?: string) => Number.isFinite(Date.parse(value ?? '')) ? Date.parse(value!) : 0;
 const asError = (error: unknown) => error instanceof Error ? error : new Error(typeof error === 'object' && error && 'message' in error ? String(error.message) : String(error));
@@ -136,6 +137,17 @@ export function initProgressSync({ supabase, getLocal, setLocal, onError, onSync
   let retry: ReturnType<typeof setTimeout> | undefined;
   let attempts = 0;
   const pending = new Set<string>();
+  const activeRequests = new Set<AbortController>();
+  async function request<T>(build: (signal: AbortSignal) => PromiseLike<T>): Promise<T> {
+    const controller = new AbortController();
+    activeRequests.add(controller);
+    try { return await build(controller.signal); }
+    finally { activeRequests.delete(controller); }
+  }
+  function abortRequests() {
+    for (const controller of activeRequests) controller.abort();
+    activeRequests.clear();
+  }
   const online = () => typeof navigator === 'undefined' || navigator.onLine !== false;
   const report = (error: unknown) => {
     if (!disposed) onError?.(asError(error));
@@ -157,29 +169,37 @@ export function initProgressSync({ supabase, getLocal, setLocal, onError, onSync
     if (owner && owner !== id) {
       // Anonymous work is imported on first login only. Never upload a previous
       // account's projects/drafts into a different account on a shared browser.
-      const keys = [PROGRESS_STORAGE_KEY, PROJECT_LIST_KEY, PROJECT_DELETIONS_KEY, STREAK_KEY, STREAK_KEY + ':updated_at'];
+      const keys = [PROJECT_LIST_KEY, PROJECT_DELETIONS_KEY, STREAK_KEY, STREAK_KEY + ':updated_at'];
       for (const project of read<SavedProject[]>(PROJECT_LIST_KEY, [])) {
-        keys.push(PROJECT_FILES_PREFIX + project.id, PROJECT_FILES_PREFIX + project.id + ':timestamps');
+        keys.push(PROJECT_FILES_PREFIX + project.id, PROJECT_FILES_PREFIX + project.id + ':timestamps', PROJECT_FILES_TOMBSTONES_PREFIX + project.id);
       }
       const snapshot = Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)]));
       localStorage.setItem(ACCOUNT_PREFIX + owner, JSON.stringify(snapshot));
-      const restored = read<Record<string, string | null>>(ACCOUNT_PREFIX + id, {
-        [PROGRESS_STORAGE_KEY]: JSON.stringify(initialProgress(arduinoCourse)),
-      });
-      for (const key of new Set([...keys, ...Object.keys(restored)])) {
+      const restored = read<Record<string, string | null>>(ACCOUNT_PREFIX + id, {});
+      // Older snapshots included the guest progress key. Restore only the
+      // project/streak working set, never arbitrary archived storage keys.
+      const restoredKeys = Object.keys(restored).filter(key => keys.includes(key)
+        || key.startsWith(PROJECT_FILES_PREFIX) || key.startsWith(PROJECT_FILES_TOMBSTONES_PREFIX));
+      for (const key of new Set([...keys, ...restoredKeys])) {
         const value = restored[key];
         if (value == null) localStorage.removeItem(key);
         else localStorage.setItem(key, value);
         notifyLearningStorage(key, true);
       }
-      current = decodeProgress(arduinoCourse, localStorage.getItem(PROGRESS_STORAGE_KEY));
-      setLocal(current);
     }
+    const cached = localStorage.getItem(accountProgressKey(id));
+    // Only the first account imports the guest snapshot. Subsequent sessions use
+    // their account's durable outbox, never the legacy migration source.
+    if (cached || (owner && owner !== id)) {
+      current = decodeProgress(arduinoCourse, cached);
+    }
+    write(accountProgressKey(id), current);
+    setLocal(current);
     localStorage.setItem(OWNER_KEY, id);
   }
 
   async function progressJob(id: string, version: number) {
-    const { data, error } = await supabase.from('learning_progress').select('payload,updated_at').eq('user_id', id).eq('course_id', arduinoCourse.id).maybeSingle();
+    const { data, error } = await request(signal => supabase.from('learning_progress').select('payload,updated_at').eq('user_id', id).eq('course_id', arduinoCourse.id).abortSignal(signal).maybeSingle());
     if (!valid(version)) return;
     check(error);
     // Decode remote JSON with exactly the same validation as local storage.
@@ -192,16 +212,16 @@ export function initProgressSync({ supabase, getLocal, setLocal, onError, onSync
     current = merged;
     setLocal(merged);
     // Persist before networking, including clocks, so reloads cannot lose queued edits.
-    write(PROGRESS_STORAGE_KEY, merged);
-    const result = await supabase.from('learning_progress').upsert({
+    write(accountProgressKey(id), merged);
+    const result = await request(signal => supabase.from('learning_progress').upsert({
       user_id: id, course_id: arduinoCourse.id, payload: merged,
       updated_at: merged.updated_at ?? EPOCH,
-    }, { onConflict: 'user_id,course_id' });
+    }, { onConflict: 'user_id,course_id' }).abortSignal(signal));
     if (!valid(version)) return;
     check(result.error);
     // The server can atomically accept a racing writer or union more completions.
     // Re-read by PK (not timestamp), preserving edits made while upload was in flight.
-    const accepted = await supabase.from('learning_progress').select('payload,updated_at').eq('user_id', id).eq('course_id', arduinoCourse.id).maybeSingle();
+    const accepted = await request(signal => supabase.from('learning_progress').select('payload,updated_at').eq('user_id', id).eq('course_id', arduinoCourse.id).abortSignal(signal).maybeSingle());
     if (!valid(version)) return;
     check(accepted.error);
     if (accepted.data) {
@@ -209,7 +229,7 @@ export function initProgressSync({ supabase, getLocal, setLocal, onError, onSync
       server.updated_at ??= accepted.data.updated_at;
       current = mergeProgress(current, server);
       setLocal(current);
-      write(PROGRESS_STORAGE_KEY, current);
+      write(accountProgressKey(id), current);
       if (!sameProgress(current, server)) pending.add('progress');
     }
   }
@@ -218,14 +238,14 @@ export function initProgressSync({ supabase, getLocal, setLocal, onError, onSync
     // A deletion outbox is separate from the list, so offline deletes survive reloads.
     const deleted = read<string[]>(PROJECT_DELETIONS_KEY, []);
     for (const projectId of deleted) {
-      const files = await supabase.from('project_files').delete().eq('project_id', projectId);
+      const files = await request(signal => supabase.from('project_files').delete().eq('project_id', projectId).abortSignal(signal));
       if (!valid(version)) return;
       check(files.error);
-      const project = await supabase.from('projects').delete().eq('id', projectId).eq('user_id', id);
+      const project = await request(signal => supabase.from('projects').delete().eq('id', projectId).eq('user_id', id).abortSignal(signal));
       if (!valid(version)) return;
       check(project.error);
     }
-    const result = await supabase.from('projects').select('id,name,profile_id,created_at,updated_at').eq('user_id', id);
+    const result = await request(signal => supabase.from('projects').select('id,name,profile_id,created_at,updated_at').eq('user_id', id).abortSignal(signal));
     if (!valid(version)) return;
     check(result.error);
     const tombstones = new Set(read<string[]>(PROJECT_DELETIONS_KEY, []));
@@ -241,14 +261,14 @@ export function initProgressSync({ supabase, getLocal, setLocal, onError, onSync
     const projects = [...merged.values()].sort((a, b) => b.updatedAt - a.updatedAt);
     write(PROJECT_LIST_KEY, projects);
     if (projects.length) {
-      const uploaded = await supabase.from('projects').upsert(projects.map(project => ({
+      const uploaded = await request(signal => supabase.from('projects').upsert(projects.map(project => ({
         id: project.id, user_id: id, name: project.name, profile_id: project.profileId,
         created_at: new Date(project.createdAt).toISOString(), updated_at: new Date(project.updatedAt).toISOString(),
-      })), { onConflict: 'id' });
+      })), { onConflict: 'id' }).abortSignal(signal));
       if (!valid(version)) return;
       check(uploaded.error);
     }
-    const accepted = await supabase.from('projects').select('id,name,profile_id,created_at,updated_at').eq('user_id', id);
+    const accepted = await request(signal => supabase.from('projects').select('id,name,profile_id,created_at,updated_at').eq('user_id', id).abortSignal(signal));
     if (!valid(version)) return;
     check(accepted.error);
     const latest = new Map(read<SavedProject[]>(PROJECT_LIST_KEY, []).map(project => [project.id, project]));
@@ -270,51 +290,67 @@ export function initProgressSync({ supabase, getLocal, setLocal, onError, onSync
   async function filesJob(projectId: string, id: string, version: number) {
     if (read<string[]>(PROJECT_DELETIONS_KEY, []).includes(projectId)) return;
     // Check ownership explicitly as well as relying on project_files RLS.
-    const owner = await supabase.from('projects').select('id').eq('id', projectId).eq('user_id', id).maybeSingle();
+    const owner = await request(signal => supabase.from('projects').select('id').eq('id', projectId).eq('user_id', id).abortSignal(signal).maybeSingle());
     if (!valid(version)) return;
     check(owner.error);
     if (!owner.data) return;
-    const result = await supabase.from('project_files').select('path,contents,updated_at').eq('project_id', projectId);
+    const result = await request(signal => supabase.from('project_files').select('path,contents,updated_at').eq('project_id', projectId).abortSignal(signal));
     if (!valid(version)) return;
     check(result.error);
     if (read<string[]>(PROJECT_DELETIONS_KEY, []).includes(projectId)) return;
     const key = PROJECT_FILES_PREFIX + projectId;
-    const files = read<Record<string, string>>(key, {});
-    const clocks = read<Record<string, string>>(key + ':timestamps', {});
-    for (const row of (result.data ?? []) as FileRow[]) {
-      if (!(row.path in files) || time(row.updated_at) > time(clocks[row.path])) {
-        files[row.path] = row.contents;
-        clocks[row.path] = row.updated_at;
-      }
-    }
-    for (const path of Object.keys(files)) clocks[path] ??= EPOCH;
-    write(key + ':timestamps', clocks);
-    write(key, files);
-    if (Object.keys(files).length) {
-      const uploaded = await supabase.from('project_files').upsert(Object.entries(files).map(([path, contents]) => ({
-        project_id: projectId, path, contents, updated_at: clocks[path],
-      })), { onConflict: 'project_id,path' });
-      if (!valid(version)) return;
-      check(uploaded.error);
-      const accepted = await supabase.from('project_files').select('path,contents,updated_at').eq('project_id', projectId);
-      if (!valid(version)) return;
-      check(accepted.error);
-      if (read<string[]>(PROJECT_DELETIONS_KEY, []).includes(projectId)) return;
-      const latestFiles = read<Record<string, string>>(key, {});
-      const latestClocks = read<Record<string, string>>(key + ':timestamps', {});
-      for (const row of (accepted.data ?? []) as FileRow[]) {
-        if (!(row.path in latestFiles) || time(row.updated_at) >= time(latestClocks[row.path])) {
-          latestFiles[row.path] = row.contents;
-          latestClocks[row.path] = row.updated_at;
+    const tombstoneKey = PROJECT_FILES_TOMBSTONES_PREFIX + projectId;
+    function mergeFiles(rows: FileRow[]) {
+      const files = read<Record<string, string>>(key, {});
+      const clocks = read<Record<string, string>>(key + ':timestamps', {});
+      const tombstones = new Map(read<ProjectFileTombstone[]>(tombstoneKey, []).map(item => [item.path, item.deleted_at]));
+      for (const row of rows) {
+        const deletedAt = tombstones.get(row.path);
+        if (deletedAt && time(deletedAt) >= time(row.updated_at)) continue;
+        // A genuinely newer remote edit wins over an older local deletion.
+        if (deletedAt) tombstones.delete(row.path);
+        if (!(row.path in files) || time(row.updated_at) >= time(clocks[row.path])) {
+          files[row.path] = row.contents;
+          clocks[row.path] = row.updated_at;
         }
       }
-      write(key + ':timestamps', latestClocks);
-      write(key, latestFiles);
+      for (const path of Object.keys(files)) clocks[path] ??= EPOCH;
+      write(tombstoneKey, [...tombstones].map(([path, deleted_at]) => ({ path, deleted_at })));
+      write(key + ':timestamps', clocks);
+      write(key, files);
     }
+    mergeFiles((result.data ?? []) as FileRow[]);
+    const deleted = read<ProjectFileTombstone[]>(tombstoneKey, []);
+    for (const tombstone of deleted) {
+      // Bound the delete by its clock so a racing newer remote write survives.
+      const removed = await request(signal => supabase.from('project_files').delete()
+        .eq('project_id', projectId).eq('path', tombstone.path).lte('updated_at', tombstone.deleted_at).abortSignal(signal));
+      if (!valid(version)) return;
+      check(removed.error);
+      // A second removal/recreation while this request ran owns its own intent.
+      write(tombstoneKey, read<ProjectFileTombstone[]>(tombstoneKey, []).filter(item =>
+        item.path !== tombstone.path || item.deleted_at !== tombstone.deleted_at));
+    }
+    if (read<string[]>(PROJECT_DELETIONS_KEY, []).includes(projectId)) return;
+    // Re-read after awaits: an edit or reset may have arrived during deletion.
+    const files = read<Record<string, string>>(key, {});
+    const clocks = read<Record<string, string>>(key + ':timestamps', {});
+    if (Object.keys(files).length) {
+      const uploaded = await request(signal => supabase.from('project_files').upsert(Object.entries(files).map(([path, contents]) => ({
+        project_id: projectId, path, contents, updated_at: clocks[path],
+      })), { onConflict: 'project_id,path' }).abortSignal(signal));
+      if (!valid(version)) return;
+      check(uploaded.error);
+    }
+    const accepted = await request(signal => supabase.from('project_files').select('path,contents,updated_at').eq('project_id', projectId).abortSignal(signal));
+    if (!valid(version)) return;
+    check(accepted.error);
+    if (read<string[]>(PROJECT_DELETIONS_KEY, []).includes(projectId)) return;
+    mergeFiles((accepted.data ?? []) as FileRow[]);
   }
 
   async function streakJob(id: string, version: number) {
-    const result = await supabase.from('streaks').select('last_active_day,count,weekly,updated_at').eq('user_id', id).maybeSingle();
+    const result = await request(signal => supabase.from('streaks').select('last_active_day,count,weekly,updated_at').eq('user_id', id).abortSignal(signal).maybeSingle());
     if (!valid(version)) return;
     check(result.error);
     const row = result.data as StreakRow | null;
@@ -327,12 +363,12 @@ export function initProgressSync({ supabase, getLocal, setLocal, onError, onSync
     else if (row && same(merged, remote)) clock = row.updated_at;
     write(STREAK_KEY + ':updated_at', clock);
     write(STREAK_KEY, merged);
-    const uploaded = await supabase.from('streaks').upsert({
+    const uploaded = await request(signal => supabase.from('streaks').upsert({
       user_id: id, last_active_day: merged.lastActiveDay || null, count: merged.count, weekly: merged.weekly, updated_at: clock,
-    }, { onConflict: 'user_id' });
+    }, { onConflict: 'user_id' }).abortSignal(signal));
     if (!valid(version)) return;
     check(uploaded.error);
-    const accepted = await supabase.from('streaks').select('last_active_day,count,weekly,updated_at').eq('user_id', id).maybeSingle();
+    const accepted = await request(signal => supabase.from('streaks').select('last_active_day,count,weekly,updated_at').eq('user_id', id).abortSignal(signal).maybeSingle());
     if (!valid(version)) return;
     check(accepted.error);
     if (accepted.data) {
@@ -385,6 +421,7 @@ export function initProgressSync({ supabase, getLocal, setLocal, onError, onSync
     onSignIn(user) {
       if (disposed || user?.id === userId || (!user && userId === null)) return;
       generation++;
+      abortRequests();
       userId = user?.id ?? null;
       pending.clear();
       clearTimeout(retry); retry = undefined;
@@ -403,13 +440,14 @@ export function initProgressSync({ supabase, getLocal, setLocal, onError, onSync
       void flush();
     },
     push(progress) {
-      if (disposed) return;
+      if (disposed || !userId) return;
       const next = stampProgress(progress, current);
       const changed = !same(next, current);
       current = next;
-      if (!same(next, progress)) {
-        try { setLocal(next); write(PROGRESS_STORAGE_KEY, next); } catch (error) { report(error); }
-      }
+      try {
+        write(accountProgressKey(userId), next);
+        if (!same(next, progress)) setLocal(next);
+      } catch (error) { report(error); }
       if (!changed) return;
       clearTimeout(debounce);
       debounce = setTimeout(() => enqueue('progress'), 1000);
@@ -424,6 +462,7 @@ export function initProgressSync({ supabase, getLocal, setLocal, onError, onSync
     syncStreak: () => enqueue('streak'),
     dispose() {
       disposed = true; generation++;
+      abortRequests();
       clearTimeout(debounce); clearTimeout(retry);
       pending.clear();
       unsubscribe();
@@ -437,12 +476,12 @@ export function initProgressSync({ supabase, getLocal, setLocal, onError, onSync
     if (key === PROJECT_LIST_KEY) controller.syncProjects();
     else if (key.startsWith(PROJECT_FILES_PREFIX) && !key.endsWith(':timestamps')) controller.syncProjectFiles(key.slice(PROJECT_FILES_PREFIX.length));
     else if (key === STREAK_KEY) controller.syncStreak();
-    else if (key === PROGRESS_STORAGE_KEY) {
+    else if (userId && key === accountProgressKey(userId)) {
       try {
-        const incoming = decodeProgress(arduinoCourse, localStorage.getItem(PROGRESS_STORAGE_KEY));
+        const incoming = decodeProgress(arduinoCourse, localStorage.getItem(key));
         current = mergeProgress(current, incoming);
         setLocal(current);
-        write(PROGRESS_STORAGE_KEY, current);
+        write(key, current);
         enqueue('progress');
       } catch (error) { report(error); }
     }
