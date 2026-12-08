@@ -21,6 +21,7 @@ import type { CircuitDraft } from './circuit-types';
 import { assessExercise } from './assessment';
 import { courseLessons, decodeProgress, lessonComplete, PROGRESS_STORAGE_KEY, resumeStep } from './progress';
 import { AUTH_RETURN_HASH_KEY, avatarUrl, displayName, signInWithProvider, signOut, supabase, supabaseConfigured } from './auth';
+import { initProgressSync, type ProgressSyncController } from './progressSync';
 import { stepKey } from './types';
 import type { ExerciseStep, GoalResult, LearningWorkspace, Lesson, WorkbenchControls, WorkbenchObservation } from './types';
 import './learning.css';
@@ -78,6 +79,10 @@ export default function LearningApp() {
   const [dark, setDark] = useState(initialTheme);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [storageError, setStorageError] = useState(false);
+  const [syncError, setSyncError] = useState(false);
+  const syncRef = useRef<ProgressSyncController | null>(null);
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
   const [authLoading, setAuthLoading] = useState(supabaseConfigured);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -100,21 +105,43 @@ export default function LearningApp() {
 
   useEffect(() => {
     if (!supabase) return;
+    const controller = initProgressSync({
+      supabase,
+      getLocal: () => progressRef.current,
+      setLocal: value => setProgress({ ...value, circuits: value.circuits ?? {} }),
+      onError: () => setSyncError(true),
+      onSynced: () => setSyncError(false),
+    });
+    syncRef.current = controller;
     let alive = true;
+    let authEventSeen = false;
     supabase.auth.getSession().then(({ data, error }) => {
-      if (!alive) return;
+      if (!alive || authEventSeen) return;
       setAuthUser(data.session?.user ?? null);
+      controller.onSignIn(data.session?.user ?? null);
       setAuthError(error?.message ?? null);
       setAuthLoading(false);
       if (data.session?.user) restoreAuthRoute();
+    }).catch(error => {
+      if (!alive || authEventSeen) return;
+      setAuthError(error instanceof Error ? error.message : 'Unable to restore your session.');
+      setAuthLoading(false);
     });
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!alive) return;
+      authEventSeen = true;
       setAuthUser(session?.user ?? null);
+      controller.onSignIn(session?.user ?? null);
       setAuthLoading(false);
       setAuthError(null);
       if (session?.user) restoreAuthRoute();
     });
-    return () => { alive = false; subscription.subscription.unsubscribe(); };
+    return () => {
+      alive = false;
+      subscription.subscription.unsubscribe();
+      controller.dispose();
+      syncRef.current = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -139,6 +166,10 @@ export default function LearningApp() {
     try { localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress)); setStorageError(false); }
     catch { setStorageError(true); }
   }, [progress, authUser]);
+
+  useEffect(() => {
+    syncRef.current?.push(progress);
+  }, [progress]);
 
   useEffect(() => {
     if (!lesson || !step || complete) return;
@@ -232,6 +263,7 @@ export default function LearningApp() {
         </header>
       )}
       {storageError && <div className="academy-storage-notice" role="status">Browser storage is unavailable. You can keep learning, but progress and code may not survive a reload.</div>}
+      {syncError && <div className="academy-storage-notice" role="status">Cloud sync is paused. You can keep working locally; we’ll retry automatically.</div>}
       {route.view === 'landing' && <Landing dark={dark} onToggleTheme={() => setDark(value => !value)} />}
       {authLoading && requiresAccount && <main id="academy-content" className="academy-gate-status" role="status">Checking your account…</main>}
       {signedOutProtected && !preview && <div className="academy-gate-status"><span>Sign in to start lessons, build projects, and use the simulator. The course outline is open to everyone.</span><button className="primary-button" onClick={() => setPromptDismissed(false)}>Sign in to start</button></div>}

@@ -49,7 +49,15 @@ export function decodeProgress(course: Course, raw: string | null): NormalizedPr
         if (scenario && Object.hasOwn(storedCircuits, key)) circuits[key] = decodeCircuitDraft(scenario, storedCircuits[key]);
       }
     }
+    const clocks = saved.syncTimestamps;
     return {
+      ...(typeof saved.updated_at === 'string' ? { updated_at: saved.updated_at } : {}),
+      ...(clocks && typeof clocks === 'object' ? { syncTimestamps: {
+        location: typeof clocks.location === 'string' ? clocks.location : '',
+        drafts: stringRecord(clocks.drafts),
+        predictions: stringRecord(clocks.predictions),
+        circuits: stringRecord(clocks.circuits),
+      } } : {}),
       version: 1,
       lessonId: lesson.id,
       stepId: step.id,

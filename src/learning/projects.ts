@@ -1,4 +1,5 @@
 import type { ProjectId } from '../workbench-contracts';
+import { notifyLearningStorage } from './syncStorage';
 
 /** A user-created project: named once, locked to one environment forever.
  * Switching environments means creating a new project — this mirrors how a
@@ -11,14 +12,15 @@ export type SavedProject = {
   updatedAt: number;
 };
 
-const LIST_KEY = 'firmware-academy:project-list';
+export const PROJECT_LIST_KEY = 'firmware-academy:project-list';
+export const PROJECT_DELETIONS_KEY = 'firmware-academy:project-deletions';
 /** Storage key prefix for a locked project's editable files, isolated per project id
  * so two projects on the same environment never share source. */
 export const PROJECT_FILES_PREFIX = 'firmware-academy:project-files:';
 
 function readList(): SavedProject[] {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(LIST_KEY) || '[]');
+    const parsed: unknown = JSON.parse(localStorage.getItem(PROJECT_LIST_KEY) || '[]');
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((item): item is SavedProject =>
       !!item && typeof item === 'object'
@@ -28,7 +30,10 @@ function readList(): SavedProject[] {
 }
 
 function writeList(list: SavedProject[]): void {
-  try { localStorage.setItem(LIST_KEY, JSON.stringify(list)); } catch { /* Projects remain usable for this visit even if storage is full. */ }
+  try {
+    localStorage.setItem(PROJECT_LIST_KEY, JSON.stringify(list));
+    notifyLearningStorage(PROJECT_LIST_KEY);
+  } catch { /* Projects remain usable for this visit even if storage is full. */ }
 }
 
 /** Projects ordered by most recently opened first. */
@@ -57,6 +62,30 @@ export function touchProject(id: string): void {
 }
 
 export function deleteProject(id: string): void {
+  // Keep deletion intent across offline reloads so a remote copy is not resurrected.
+  try {
+    const deleted: string[] = JSON.parse(localStorage.getItem(PROJECT_DELETIONS_KEY) || '[]');
+    localStorage.setItem(PROJECT_DELETIONS_KEY, JSON.stringify([...new Set([...deleted, id])]));
+  } catch { /* Best effort cleanup. */ }
   writeList(readList().filter(item => item.id !== id));
-  try { localStorage.removeItem(PROJECT_FILES_PREFIX + id); } catch { /* Best effort cleanup. */ }
+  try {
+    localStorage.removeItem(PROJECT_FILES_PREFIX + id);
+    localStorage.removeItem(PROJECT_FILES_PREFIX + id + ':timestamps');
+  } catch { /* Best effort cleanup. */ }
+}
+
+/** Keep the existing files shape; clocks live in a sidecar, never in source files. */
+export function saveProjectFiles(id: string, files: Record<string, string>): void {
+  const key = PROJECT_FILES_PREFIX + id;
+  const previous: Record<string, string> = JSON.parse(localStorage.getItem(key) || '{}');
+  if (JSON.stringify(previous) === JSON.stringify(files)) return;
+  const clocks: Record<string, string> = JSON.parse(localStorage.getItem(key + ':timestamps') || '{}');
+  for (const [path, contents] of Object.entries(files)) {
+    if (previous[path] !== contents) {
+      clocks[path] = new Date(Math.max(Date.now(), (Date.parse(clocks[path]) || 0) + 1)).toISOString();
+    }
+  }
+  localStorage.setItem(key, JSON.stringify(files));
+  localStorage.setItem(key + ':timestamps', JSON.stringify(clocks));
+  notifyLearningStorage(key);
 }
