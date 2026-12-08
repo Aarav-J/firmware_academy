@@ -85,6 +85,7 @@
 .academy-step-footer { padding: 14px 36px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid var(--border); background: var(--surface); margin-top: auto; }
 .academy-step-footer .primary-button, .academy-step-footer .secondary-button { min-height: 40px; font-size: 13px; padding: 10px 18px; }
 .academy-completion { flex: 1; max-width: 660px; width: 100%; margin: 0 auto; padding: 80px 32px; outline: none; }
+.academy-daily-result { min-height: 0; overflow-y: auto; }
 .academy-completion > svg { color: var(--accent); }
 .academy-completion > p:first-of-type { font-size: 13px; font-weight: 600; color: var(--accent); margin-top: 28px; letter-spacing: .02em; text-transform: uppercase; }
 .academy-completion h1 { font-size: 34px; line-height: 1.18; letter-spacing: -.04em; margin: 10px 0 18px; font-weight: 700; }

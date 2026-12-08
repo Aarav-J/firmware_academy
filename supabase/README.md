@@ -38,6 +38,7 @@ never an arbitrary ID from UI input.
 | `projects` | `id` | `user_id`, `name`, `profile_id`, `created_at`, `updated_at` |
 | `project_files` | `project_id,path` | UTF-8 `contents` text and `updated_at`; ownership inherited from `projects` |
 | `streaks` | `user_id` | Nullable `last_active_day` date, nonnegative integer `count`, `weekly` date array, `updated_at` |
+| `daily_challenge_results` | `user_id,date_key,challenge_id` | Local calendar `date_key`, nonempty `challenge_id`, `completed_at` (defaults to `now()`), nonnegative integer `xp` |
 
 `learning_progress.course_id` is `arduino-fundamentals` today. The JSON version is
 the payload format, not a course identifier. The payload mirrors
@@ -69,6 +70,32 @@ copy of project metadata. Deleting a project cascades to its files; deleting an
 auth user cascades to their progress/projects/files/streak. Weekly entries are
 calendar dates (`YYYY-MM-DD`), not UTC instants; use the same day boundary/time
 zone on all clients.
+
+### Daily challenge ledger
+
+`daily_challenge_results` is append-only for authenticated owners: SELECT and INSERT
+are owner-only under RLS; UPDATE/DELETE and anonymous access are not granted.
+The composite PK covers owner/date reads; an owner/completion-time index covers
+history. Auth-user deletion cascades. Unlike mutable snapshots, no `updated_at`
+is needed: first insertion wins and `completed_at` never changes on replay.
+
+Insert idempotently using `.upsert(row, { onConflict:
+'user_id,date_key,challenge_id', ignoreDuplicates: true })` (`ON CONFLICT DO
+NOTHING`), then SELECT the canonical rows. Never increment a separate XP counter.
+The client derives XP once per date from the ledger and marks that local calendar
+date as a streak hit. The same deterministic seven-day rotation applies to all
+clients; changing a challenge ID mid-day is not supported.
+
+Guests persist a date-keyed result map at
+`firmware-academy:daily-challenge:v1`. Signed-in users use an isolated
+`:account:<user UUID>` cache/outbox. Guest records are not implicitly imported or
+mixed with another account. On sign-in, focus and reconnect the client fetches
+results (including today) and retries unsynced account results with their original
+completion timestamp. Offline completion is immediately available locally.
+
+These are learning rewards verified in the browser simulator, not a trusted
+anti-cheat service: RLS enforces ownership, not proof of execution or reward values.
+Deploy this schema before enabling cloud challenge sync.
 
 ### Writes and conflicts
 
