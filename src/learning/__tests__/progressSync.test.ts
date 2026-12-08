@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { arduinoCourse } from '../course';
-import { STREAK_KEY } from '../LearnerHome';
+import { markStreakHit, STREAK_KEY } from '../LearnerHome';
+import { getDailyChallenge } from '../daily-challenge';
+import { completeDailyChallenge } from '../dailyChallengeSync';
 import { notifyLearningStorage } from '../syncStorage';
 import { courseLessons, decodeProgress, initialProgress, PROGRESS_STORAGE_KEY } from '../progress';
 import { accountProgressKey, initProgressSync, mergeProgress, mergeStreaks, type ProgressSyncController } from '../progressSync';
@@ -277,6 +279,54 @@ describe('sync controller', () => {
     await settled();
     expect(db.rows.streaks[0].count).toBe(4);
     expect(db.rows.streaks[0].last_active_day).toBe('2026-01-04');
+  });
+
+  it('detaches streak state on sign-out and never uploads guest completion on same-account return', async () => {
+    const db = database();
+    const streak = { lastActiveDay: '2026-01-04', count: 4, weekly: ['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-04'] };
+    localStorage.setItem(STREAK_KEY, JSON.stringify(streak));
+    const sync = start(db);
+    sync.onSignIn({ id: 'learner' });
+    await settled();
+    const remote = structuredClone(db.rows.streaks);
+    const accountProgress = localStorage.getItem(accountProgressKey('learner'));
+    sync.onSignIn(null);
+    expect(localStorage.getItem(STREAK_KEY)).toBeNull();
+    expect(localStorage.getItem(STREAK_KEY + ':updated_at')).toBeNull();
+    db.write.mockClear();
+    await completeDailyChallenge(getDailyChallenge());
+    await settled();
+    expect(localStorage.getItem(STREAK_KEY)).toBeNull();
+    expect(localStorage.getItem(accountProgressKey('learner'))).toBe(accountProgress);
+    expect(db.write).not.toHaveBeenCalled();
+    // Also defend against another guest feature writing the shared keys.
+    markStreakHit();
+    sync.dispose();
+    start(db).onSignIn({ id: 'learner' });
+    await settled();
+    expect(JSON.parse(localStorage.getItem(STREAK_KEY)!)).toEqual(streak);
+    expect(db.rows.streaks).toEqual(remote);
+    expect(db.write.mock.calls.filter(([table]) => table === 'streaks')).toEqual([
+      ['streaks', expect.objectContaining({ user_id: 'learner', last_active_day: '2026-01-04', count: 4 }), expect.any(AbortSignal)],
+    ]);
+  });
+
+  it('restores a signed-out account streak after another account uses the working set', async () => {
+    const db = database();
+    const streak = { lastActiveDay: '2026-01-04', count: 4, weekly: ['2026-01-04'] };
+    localStorage.setItem(STREAK_KEY, JSON.stringify(streak));
+    const sync = start(db);
+    sync.onSignIn({ id: 'account-a' });
+    await settled();
+    sync.onSignIn(null);
+    await completeDailyChallenge(getDailyChallenge());
+    sync.onSignIn({ id: 'account-b' });
+    await settled();
+    expect(db.rows.streaks.find(row => row.user_id === 'account-b')!.count).toBe(0);
+    sync.onSignIn({ id: 'account-a' });
+    await settled();
+    expect(JSON.parse(localStorage.getItem(STREAK_KEY)!)).toEqual(streak);
+    expect(db.rows.streaks.find(row => row.user_id === 'account-a')!.count).toBe(4);
   });
 
   it('isolates account caches instead of importing one user’s drafts into another user', async () => {

@@ -4,8 +4,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import LearningApp from '../LearningApp';
 import { LearnerHome } from '../LearnerHome';
 import { arduinoCourse } from '../course';
-import { initialProgress } from '../progress';
-import type { LearningWorkspace } from '../types';
+import { initialProgress, PROGRESS_STORAGE_KEY } from '../progress';
+import { accountProgressKey, initProgressSync } from '../progressSync';
+import type { LearningProgress, LearningWorkspace } from '../types';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CHALLENGE_SEEDS, ChallengeEvidence, challengeExercise, getDailyChallenge, localDateKey, type Challenge } from '../daily-challenge';
 import { completeDailyChallenge, DAILY_CHALLENGE_KEY, dailyChallengeStorageKey, dailyChallengeXp, readDailyChallengeResults, syncDailyChallenges } from '../dailyChallengeSync';
@@ -114,15 +115,16 @@ describe('completion ledger', () => {
     expect(Object.keys(readDailyChallengeResults())).toEqual([challenge.dateKey]);
   });
 
-  it('increments the shared streak on first completion and not again that day', async () => {
+  it('increments the signed-in account streak on first completion and not again that day', async () => {
+    const options = { userId: 'learner' };
     localStorage.setItem(STREAK_KEY, JSON.stringify({ lastActiveDay: '2026-05-17', count: 4, weekly: ['2026-05-17'] }));
-    await completeDailyChallenge(today());
+    await completeDailyChallenge(today(), options);
     expect(JSON.parse(localStorage.getItem(STREAK_KEY)!)).toEqual({ lastActiveDay: '2026-05-18', count: 5, weekly: ['2026-05-17', '2026-05-18'] });
     markStreakHit(); // A lesson on the same day shares the streak.
-    await completeDailyChallenge(today());
+    await completeDailyChallenge(today(), options);
     expect(JSON.parse(localStorage.getItem(STREAK_KEY)!).count).toBe(5);
     vi.setSystemTime(new Date(2026, 4, 19, 12));
-    await completeDailyChallenge(today());
+    await completeDailyChallenge(today(), options);
     expect(JSON.parse(localStorage.getItem(STREAK_KEY)!).count).toBe(6);
   });
 
@@ -345,25 +347,62 @@ describe('daily challenge interface', () => {
     expect(screen.getByRole('button', { name: 'Practice again' })).toBeTruthy();
   });
 
-  it('checks live workspace observations on #/challenge and saves only a verified pass', async () => {
-    const date = Array.from({ length: 7 }, (_, index) => new Date(2026, 4, 18 + index, 12)).find(value => getDailyChallenge(value).id === 'serial-echo-lines')!;
-    // Keep the clock fixed but leave Testing Library's async timers real.
-    vi.useRealTimers();
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(date);
+  it('gates signed-out direct #/challenge entry without mounting the workspace or mutating account state', () => {
     history.replaceState(null, '', '/#/challenge');
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+    HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+    const progress = JSON.stringify(initialProgress(arduinoCourse));
+    localStorage.setItem(PROGRESS_STORAGE_KEY, progress);
+    localStorage.setItem(accountProgressKey('learner'), progress);
+    localStorage.setItem(STREAK_KEY, JSON.stringify({ lastActiveDay: '2026-05-17', count: 4, weekly: ['2026-05-17'] }));
+    localStorage.setItem(STREAK_KEY + ':updated_at', JSON.stringify('2026-05-17T12:00:00Z'));
+    const keys = [PROGRESS_STORAGE_KEY, accountProgressKey('learner'), STREAK_KEY, STREAK_KEY + ':updated_at', dailyChallengeStorageKey('learner'), DAILY_CHALLENGE_KEY];
+    const before = keys.map(key => localStorage.getItem(key));
     render(createElement(LearningApp));
-    expect(await screen.findByRole('heading', { name: 'Echo a complete line' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Check work' }));
-    expect(await screen.findByText('Not there yet')).toBeTruthy();
-    expect(readDailyChallengeResults()).toEqual({});
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Supply simulator observations' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Check work' }));
-    expect(await screen.findByText('Daily challenge complete')).toBeTruthy();
-    expect(dailyChallengeXp(readDailyChallengeResults())).toBe(getDailyChallenge(date).xp);
-    expect(screen.getByRole('button', { name: 'Back to Home' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Sign in to start building' })).toBeTruthy();
+    expect(location.hash).toBe('#/challenge');
+    expect(screen.queryByRole('button', { name: 'Supply simulator observations' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Check work' })).toBeNull();
+    expect(keys.map(key => localStorage.getItem(key))).toEqual(before);
+    expect(dailyChallengeXp(readDailyChallengeResults('learner'))).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Close sign-in prompt' }));
+    expect(screen.queryByRole('button', { name: 'Check work' })).toBeNull();
+    expect(location.hash).toBe('#/challenge');
+    expect(keys.map(key => localStorage.getItem(key))).toEqual(before);
+  });
+
+  it('preserves account streak and XP across sign-out, guest completion, and same-account sign-in', async () => {
+    // Offline account work must survive sign-out without becoming guest state.
+    vi.stubGlobal('navigator', { onLine: false });
+    const db = database();
+    let progress: LearningProgress = initialProgress(arduinoCourse);
+    const controller = initProgressSync({ supabase: db.client, getLocal: () => progress, setLocal: value => { progress = value; } });
+    try {
+      controller.onSignIn({ id: 'learner' });
+      await completeDailyChallenge(today(), { userId: 'learner' });
+      const streak = localStorage.getItem(STREAK_KEY);
+      const clock = localStorage.getItem(STREAK_KEY + ':updated_at');
+      const accountProgress = localStorage.getItem(accountProgressKey('learner'));
+      const accountResults = localStorage.getItem(dailyChallengeStorageKey('learner'));
+      const xp = dailyChallengeXp(readDailyChallengeResults('learner'));
+      controller.onSignIn(null);
+      expect(localStorage.getItem(STREAK_KEY)).toBeNull();
+      expect(localStorage.getItem(STREAK_KEY + ':updated_at')).toBeNull();
+      vi.setSystemTime(new Date(2026, 4, 19, 12));
+      await completeDailyChallenge(today());
+      expect(readDailyChallengeResults()[today().dateKey]).toBeTruthy();
+      expect(localStorage.getItem(STREAK_KEY)).toBeNull();
+      expect(localStorage.getItem(STREAK_KEY + ':updated_at')).toBeNull();
+      expect(localStorage.getItem(accountProgressKey('learner'))).toBe(accountProgress);
+      expect(localStorage.getItem(dailyChallengeStorageKey('learner'))).toBe(accountResults);
+      controller.onSignIn({ id: 'learner' });
+      expect(localStorage.getItem(STREAK_KEY)).toBe(streak);
+      expect(localStorage.getItem(STREAK_KEY + ':updated_at')).toBe(clock);
+      expect(localStorage.getItem(accountProgressKey('learner'))).toBe(accountProgress);
+      expect(dailyChallengeXp(readDailyChallengeResults('learner'))).toBe(xp);
+      expect(db.insert).not.toHaveBeenCalled();
+    } finally { controller.dispose(); }
   });
 });

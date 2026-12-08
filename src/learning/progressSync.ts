@@ -9,6 +9,8 @@ import type { LearningProgress, ProgressTimestamps } from './types';
 const EPOCH = '1970-01-01T00:00:00.000Z';
 const OWNER_KEY = 'firmware-academy:sync:owner';
 const ACCOUNT_PREFIX = 'firmware-academy:sync:account:';
+const signedOutStreakKey = (id: string) => `${ACCOUNT_PREFIX}${id}:signed-out-streak`;
+const streakKeys = [STREAK_KEY, STREAK_KEY + ':updated_at'];
 export const accountProgressKey = (id: string) => `firmware-academy:learning:arduino:account:${id}:v1`;
 const groups = ['drafts', 'predictions', 'circuits'] as const;
 const time = (value?: string) => Number.isFinite(Date.parse(value ?? '')) ? Date.parse(value!) : 0;
@@ -186,6 +188,19 @@ export function initProgressSync({ supabase, getLocal, setLocal, onError, onSync
         else localStorage.setItem(key, value);
         notifyLearningStorage(key, true);
       }
+    }
+    // A returning account must not merge guest activity from the shared keys,
+    // even when OWNER_KEY still names that same account. Consume its sign-out
+    // snapshot only after restoring both values successfully.
+    const signedOutStreak = read<Record<string, string | null> | null>(signedOutStreakKey(id), null);
+    if (signedOutStreak) {
+      for (const key of streakKeys) {
+        const value = signedOutStreak[key];
+        if (value == null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+        notifyLearningStorage(key, true);
+      }
+      localStorage.removeItem(signedOutStreakKey(id));
     }
     const cached = localStorage.getItem(accountProgressKey(id));
     // Only the first account imports the guest snapshot. Subsequent sessions use
@@ -422,11 +437,24 @@ export function initProgressSync({ supabase, getLocal, setLocal, onError, onSync
       if (disposed || user?.id === userId || (!user && userId === null)) return;
       generation++;
       abortRequests();
+      const previousUserId = userId;
       userId = user?.id ?? null;
       pending.clear();
       clearTimeout(retry); retry = undefined;
       clearTimeout(debounce);
-      if (!userId) return;
+      if (!userId) {
+        try {
+          // Preserve offline account work, then detach the shared streak keys
+          // before guests can interact. Keep OWNER_KEY for project isolation.
+          const snapshot = Object.fromEntries(streakKeys.map(key => [key, localStorage.getItem(key)]));
+          localStorage.setItem(signedOutStreakKey(previousUserId!), JSON.stringify(snapshot));
+          for (const key of streakKeys) {
+            localStorage.removeItem(key);
+            notifyLearningStorage(key, true);
+          }
+        } catch (error) { report(error); }
+        return;
+      }
       try {
         current = mergeProgress(current, getLocal());
         activateAccount(userId);

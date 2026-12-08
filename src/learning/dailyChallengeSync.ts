@@ -75,7 +75,9 @@ export async function completeDailyChallenge(challenge: Challenge, { userId = nu
     completed_at: new Date().toISOString(), xp: challenge.xp, synced: false,
   };
   if (!previous) writeResults(userId, { ...results, [challenge.dateKey]: result });
-  markStreakHit(challenge.dateKey);
+  // Guest results stay in their own ledger. STREAK_KEY is the account sync
+  // working set, so touching it here could upload guest activity on sign-in.
+  if (userId) markStreakHit(challenge.dateKey);
   let synced = !userId;
   if (userId && supabase) {
     try { await syncDailyChallenges({ userId, supabase }); synced = true; }

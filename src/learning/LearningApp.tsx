@@ -100,7 +100,7 @@ export default function LearningApp() {
   const outlineButton = useRef<HTMLButtonElement>(null);
   const requestedLesson = route.view === 'lesson' ? lessons.find(item => item.id === route.lessonId)! : null;
   const lesson = authUser ? requestedLesson : null;
-  const requiresAccount = route.view === 'lesson' || route.view === 'projects' || route.view === 'project' || route.view === 'home';
+  const requiresAccount = route.view === 'lesson' || route.view === 'projects' || route.view === 'project' || route.view === 'home' || route.view === 'challenge';
   const signedOutProtected = requiresAccount && !authLoading && !authUser;
   const preview = signedOutProtected && requestedLesson && previewLessonId === requestedLesson.id;
   const showPrompt = signedOutProtected && !promptDismissed && (!preview || promptRequested);
@@ -275,7 +275,7 @@ export default function LearningApp() {
       {signedOutProtected && !preview && <div className="academy-gate-status"><span>Sign in to start lessons, build projects, and use the simulator. The course outline is open to everyone.</span><button className="primary-button" onClick={() => setPromptDismissed(false)}>Sign in to start</button></div>}
       {showPrompt && <SignInPrompt destination={location.hash} onClose={() => { setPromptDismissed(true); setPromptRequested(false); }} onPreview={requestedLesson ? () => { setPreviewLessonId(requestedLesson.id); setPromptRequested(false); } : undefined} />}
       {preview && requestedLesson && route.view === 'lesson' && <LessonPreview lesson={requestedLesson} stepId={route.stepId} onStep={stepId => go(`#/learn/${requestedLesson.id}/${stepId}`)} onSignIn={() => { setPromptDismissed(false); setPromptRequested(true); }} />}
-      {route.view === 'challenge' && !authLoading && <DailyChallengeRoute key={`${daily.challenge.dateKey}:${authUser?.id ?? 'guest'}`} challenge={daily.challenge} userId={authUser?.id ?? null} dark={dark} completed={!!daily.results[daily.challenge.dateKey]} onHome={() => go('#/home')} />}
+      {route.view === 'challenge' && !authLoading && authUser && <DailyChallengeRoute key={`${daily.challenge.dateKey}:${authUser?.id ?? 'guest'}`} challenge={daily.challenge} userId={authUser?.id ?? null} dark={dark} completed={!!daily.results[daily.challenge.dateKey]} onHome={() => go('#/home')} />}
       {route.view === 'home' && authUser && <LearnerHome dailyChallenge={{ ...daily.challenge, completed: !!daily.results[daily.challenge.dateKey] }} onStartChallenge={() => go('#/challenge')} notice={migrationNotice.pending ? <LocalMigrationNotice onDismiss={migrationNotice.dismiss} /> : undefined} course={arduinoCourse} progress={progress} xp={localXp} completedLessons={completedLessonCount} onContinueLesson={(selected, stepId) => go(`#/learn/${selected.id}/${stepId}`)} onOpenCourse={() => go('#/course')} onOpenProject={id => go(`#/projects/${id}`)} onNewProject={() => go('#/projects')} displayName={displayName(authUser)} />}
       {(route.view === 'course' || (signedOutProtected && !preview)) && <main id="academy-content" className="academy-course" ref={headingRef} tabIndex={-1}><CourseTimeline course={arduinoCourse} progress={progress} onOpenLesson={openLesson} signedOut={!authUser} /></main>}
       {route.view === 'projects' && authUser && <main id="academy-content" className="academy-projects" ref={headingRef} tabIndex={-1}><ProjectsHome onOpen={id => go(`#/projects/${id}`)} /></main>}
