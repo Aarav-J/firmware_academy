@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { cpp } from '@codemirror/lang-cpp';
@@ -16,6 +16,9 @@ import { appendSerial, decodeBase64, retainPinTrace } from './trace';
 import { apiRequest, BrowserRenodeSession } from './renode-client';
 import { applyDiagnostics, buildLintExtensions } from './diagnostics';
 import { HardwarePanel } from './components/HardwarePanel';
+import { SerialMonitor } from './components/SerialMonitor';
+import { appendSerialLines } from './components/serial-buffer';
+import type { SerialLine } from './components/serial-buffer';
 import { PicoBoard } from './components/PicoBoard';
 import { LogicAnalyzer } from './components/LogicAnalyzer';
 import { RegisterInspector } from './components/RegisterInspector';
@@ -66,12 +69,13 @@ export default function App({ learning, project, darkMode, paneDivider }: { lear
   const [pins, setPins] = useState(EMPTY_PINS);
   const [trace, setTrace] = useState<TraceEvent[]>([]);
   const [serial, setSerial] = useState('');
+  const [serialLines, setSerialLines] = useState<SerialLine[]>([]);
   const [eeprom, setEeprom] = useState<number | undefined>(undefined);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [mode, setMode] = useState<'simulation' | 'registers' | 'hardware'>('simulation');
   const [consoleTab, setConsoleTab] = useState<'serial' | 'build' | 'runtime'>('serial');
   const [outputOpen, setOutputOpen] = useState(false);
-  const [outputHeight, setOutputHeight] = useState(160);
+  const [outputHeight, setOutputHeight] = useState(240);
   const [outputMaxHeight, setOutputMaxHeight] = useState(240);
   const [snapshot, setSnapshot] = useState<RegisterSnapshot | null>(null);
   const [inspecting, setInspecting] = useState(false);
@@ -82,7 +86,7 @@ export default function App({ learning, project, darkMode, paneDivider }: { lear
   const session = useRef<BrowserRenodeSession | null>(null);
   const runAfterLoad = useRef(false);
   const generation = useRef(0);
-  const serialElement = useRef<HTMLPreElement>(null);
+  const serialTx = useRef<{ bytes: number[]; nextAt: number }>({ bytes: [], nextAt: 0 });
   const lastFrameTime = useRef(0);
   const learningStartupTrace = useRef<TraceEvent[]>([]);
   const inspectionEpoch = useRef(0);
@@ -195,7 +199,35 @@ export default function App({ learning, project, darkMode, paneDivider }: { lear
   useEffect(() => {
     learning?.onObservation({ built: buildState === 'success' && !stale && !building, state: simState, timeUs, pins, trace, startupTrace: learningStartupTrace.current, circuit: learning.circuit, analogVoltage: learning.analogVoltage, serial, lastSerialCommand: learning.lastSerialCommand, eeprom });
   }, [learning?.onObservation, learning?.circuit, learning?.analogVoltage, learning?.lastSerialCommand, buildState, stale, building, simState, timeUs, pins, trace, serial, eeprom]);
-  useEffect(() => { serialElement.current?.scrollTo({ top: serialElement.current.scrollHeight }); }, [serial]);
+  // The existing AVR RX hook rejects simultaneous bytes. Pace the UI's queue in
+  // simulation time (not the UI-only baud selector), allowing the sketch to read
+  // each byte before the next. No simulator/worker behavior is changed.
+  useEffect(() => {
+    const queue = serialTx.current;
+    if (!isArduino || !controlsEnabled || !running || timeUs < queue.nextAt || !queue.bytes.length) return;
+    worker.current?.postMessage({ type: 'serial', byte: queue.bytes.shift()! } satisfies SimulatorCommand);
+    queue.nextAt = timeUs + 20_000;
+  }, [timeUs, isArduino, controlsEnabled, running]);
+
+  const recordSerialCommand = learning?.onSerialCommandChange;
+  const sendSerialCommand = useCallback((command: string) => {
+    if (!command || !isArduino || !controlsEnabled || !running) return;
+    // Assessment records the entered command; line terminators belong to transport.
+    recordSerialCommand?.(command.replace(/[\r\n]+$/, ''));
+    const queue = serialTx.current;
+    const bytes = Array.from(new TextEncoder().encode(command));
+    const now = lastFrameTime.current;
+    if (!queue.bytes.length && now >= queue.nextAt) {
+      worker.current?.postMessage({ type: 'serial', byte: bytes.shift()! } satisfies SimulatorCommand);
+      queue.nextAt = now + 20_000;
+    }
+    queue.bytes.push(...bytes);
+  }, [isArduino, controlsEnabled, running, recordSerialCommand]);
+
+  const clearSerialOutput = useCallback(() => {
+    setSerial('');
+    setSerialLines([]);
+  }, []);
 
   useEffect(() => {
     const current = ++generation.current;
@@ -244,7 +276,7 @@ export default function App({ learning, project, darkMode, paneDivider }: { lear
   }, [profileId]);
 
   function acceptEvents(at: number, levels: number[], events: TraceEvent[], expectedPort: number, eepromValue?: number) {
-    if (at < lastFrameTime.current) { setTrace([]); setSerial(''); setSnapshot(null); learningStartupTrace.current = []; }
+    if (at < lastFrameTime.current) { setTrace([]); clearSerialOutput(); serialTx.current = { bytes: [], nextAt: 0 }; setSnapshot(null); learningStartupTrace.current = []; }
     lastFrameTime.current = at;
     setTimeUs(at); setPins(levels);
     // EEPROM intentionally survives the reset-clearing above — it is backed by a store the worker
@@ -258,8 +290,12 @@ export default function App({ learning, project, darkMode, paneDivider }: { lear
         }
       }
       setTrace(previous => retainPinTrace(previous, events, at));
-      const output = events.filter((event): event is Extract<TraceEvent, { type: 'uart_tx' }> => event.type === 'uart_tx' && event.port === expectedPort).map(event => event.text).join('');
-      if (output) setSerial(previous => appendSerial(previous, output));
+      const received = events.filter((event): event is Extract<TraceEvent, { type: 'uart_tx' }> => event.type === 'uart_tx' && event.port === expectedPort);
+      const output = received.map(event => event.text).join('');
+      if (output) {
+        setSerial(previous => appendSerial(previous, output));
+        setSerialLines(previous => appendSerialLines(previous, received));
+      }
     }
   }
 
@@ -276,7 +312,8 @@ export default function App({ learning, project, darkMode, paneDivider }: { lear
     lastFrameTime.current = 0;
     learningStartupTrace.current = [];
     ++inspectionEpoch.current; inspectionPending.current = false; setInspecting(false);
-    setTimeUs(0); setPins(EMPTY_PINS); setTrace([]); setSerial('');
+    setTimeUs(0); setPins(EMPTY_PINS); setTrace([]); clearSerialOutput();
+    serialTx.current = { bytes: [], nextAt: 0 };
     setSnapshot(null); setInspectionError(''); setWarnings([]);
   }
 
@@ -432,6 +469,16 @@ export default function App({ learning, project, darkMode, paneDivider }: { lear
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  const serialMonitor = <SerialMonitor
+    lines={serialLines}
+    onClear={clearSerialOutput}
+    onSerialCommandChange={isArduino ? sendSerialCommand : undefined}
+    serialCommands={learning?.serialCommands}
+    lastSerialCommand={learning?.lastSerialCommand}
+    disabledReason={!isArduino ? 'Serial TX is not exposed by this target’s simulator.' : !controlsEnabled || !running ? 'Run the sketch before sending, so Serial.begin() has executed.' : undefined}
+    hidden={consoleTab !== 'serial' || (!!learning && !outputOpen)}
+    port={uartPort}
+  />;
   const unavailable = catalog.error || (!profile ? 'Loading project profiles…' : !available ? (isPico ? catalog.health?.message || 'Pico compiler unavailable.' : profile.message) : '');
   return (
     <div className={`workbench-shell${learning ? ' lesson-workbench' : ''}`}>
@@ -486,23 +533,23 @@ export default function App({ learning, project, darkMode, paneDivider }: { lear
                 {!isClientWorker && <button id="runtime-tab" role="tab" aria-selected={consoleTab === 'runtime'} aria-controls="runtime-output" tabIndex={consoleTab === 'runtime' ? 0 : -1} onClick={() => selectOutput('runtime')}>Runtime{warnings.length > 0 && <span className="warning-count">{warnings.length}</span>}</button>}
               </div>
               <div className="output-drawer-actions">
-                {outputOpen && <button className="text-button" onClick={() => consoleTab === 'serial' ? setSerial('') : consoleTab === 'build' ? setDiagnostics('') : undefined} disabled={consoleTab === 'runtime'} aria-label={`Clear ${consoleTab === 'serial' ? 'serial' : 'build'} output`}>Clear</button>}
+                {outputOpen && consoleTab === 'build' && <button className="text-button" onClick={() => setDiagnostics('')} aria-label="Clear build output">Clear</button>}
                 <button className="output-drawer-toggle" aria-label={outputOpen ? 'Collapse output console' : 'Open output console'} title={outputOpen ? 'Collapse output console' : 'Open output console'} aria-expanded={outputOpen} aria-controls="learning-output-panels" onClick={() => setOutputOpen(open => !open)}>{outputOpen ? <CaretDown size={16} /> : <CaretUp size={16} />}</button>
               </div>
             </div>
             <div id="learning-output-panels" className="output-drawer-panels" hidden={!outputOpen} style={{ height: outputOpen ? visibleOutputHeight : 0 }}>
-              <pre ref={serialElement} className={`console-output ${serial ? '' : 'empty-output'}`} id="serial-output" role="tabpanel" aria-labelledby="serial-tab" hidden={!outputOpen || consoleTab !== 'serial'} tabIndex={0}>{serial || `Actual UART${uartPort === 2 ? '2' : '0'} output from your firmware appears here.\nBuild & run to start the board.`}</pre>
+              {serialMonitor}
               <pre className={`console-output ${buildState === 'error' ? 'build-error' : ''}`} id="build-output" role="tabpanel" aria-labelledby="build-tab" hidden={!outputOpen || consoleTab !== 'build'} tabIndex={0}>{diagnostics}</pre>
               {!isClientWorker && <pre className="console-output runtime-output" id="runtime-output" role="tabpanel" aria-labelledby="runtime-tab" hidden={!outputOpen || consoleTab !== 'runtime'} tabIndex={0}>{warnings.length ? warnings.join('\n') : 'Model warnings will appear here. Unsupported hardware behavior is never silently hidden.'}</pre>}
             </div>
           </section> :
-          <section className="console-panel" aria-label="Output console"><div className="console-toolbar"><div className="console-tabs" role="tablist" aria-label="Output view"><button id="serial-tab" role="tab" aria-selected={consoleTab === 'serial'} aria-controls="serial-output" onClick={() => setConsoleTab('serial')}><TerminalWindow size={16} />Serial monitor<span className="port-tag">UART{uartPort === 2 ? '2' : '0'}</span></button><button id="build-tab" role="tab" aria-selected={consoleTab === 'build'} aria-controls="build-output" onClick={() => setConsoleTab('build')}>Build output{buildState === 'success' && <CheckCircle size={14} />}{buildState === 'error' && <WarningCircle size={14} />}</button>{!isClientWorker && <button id="runtime-tab" role="tab" aria-selected={consoleTab === 'runtime'} aria-controls="runtime-output" onClick={() => setConsoleTab('runtime')}>Runtime {warnings.length > 0 && <span className="warning-count">{warnings.length}</span>}</button>}</div><button className="text-button" onClick={() => consoleTab === 'serial' ? setSerial('') : consoleTab === 'build' ? setDiagnostics('') : undefined} disabled={consoleTab === 'runtime'}>Clear</button></div>{consoleTab === 'serial' ? <pre ref={serialElement} className={`console-output ${serial ? '' : 'empty-output'}`} id="serial-output" role="tabpanel" aria-labelledby="serial-tab">{serial || `Actual UART${uartPort === 2 ? '2' : '0'} output from your firmware appears here.\nBuild & run to start the board.`}</pre> : consoleTab === 'build' ? <pre className={`console-output ${buildState === 'error' ? 'build-error' : ''}`} id="build-output" role="tabpanel" aria-labelledby="build-tab">{diagnostics}</pre> : <pre className="console-output runtime-output" id="runtime-output" role="tabpanel" aria-labelledby="runtime-tab">{warnings.length ? warnings.join('\n') : 'Model warnings will appear here. Unsupported hardware behavior is never silently hidden.'}</pre>}</section>
+          <section className="console-panel" aria-label="Output console"><div className="console-toolbar"><div className="console-tabs" role="tablist" aria-label="Output view"><button id="serial-tab" role="tab" aria-selected={consoleTab === 'serial'} aria-controls="serial-output" onClick={() => setConsoleTab('serial')}><TerminalWindow size={16} />Serial monitor<span className="port-tag">UART{uartPort === 2 ? '2' : '0'}</span></button><button id="build-tab" role="tab" aria-selected={consoleTab === 'build'} aria-controls="build-output" onClick={() => setConsoleTab('build')}>Build output{buildState === 'success' && <CheckCircle size={14} />}{buildState === 'error' && <WarningCircle size={14} />}</button>{!isClientWorker && <button id="runtime-tab" role="tab" aria-selected={consoleTab === 'runtime'} aria-controls="runtime-output" onClick={() => setConsoleTab('runtime')}>Runtime {warnings.length > 0 && <span className="warning-count">{warnings.length}</span>}</button>}</div>{consoleTab === 'build' && <button className="text-button" onClick={() => setDiagnostics('')}>Clear</button>}</div>{serialMonitor}{consoleTab === 'build' ? <pre className={`console-output ${buildState === 'error' ? 'build-error' : ''}`} id="build-output" role="tabpanel" aria-labelledby="build-tab">{diagnostics}</pre> : consoleTab === 'runtime' ? <pre className="console-output runtime-output" id="runtime-output" role="tabpanel" aria-labelledby="runtime-tab">{warnings.length ? warnings.join('\n') : 'Model warnings will appear here. Unsupported hardware behavior is never silently hidden.'}</pre> : null}</section>
           }
         </section>
         {learning && paneDivider}
         <section className="execution-pane" aria-label="Firmware execution target"><div className="target-tabs" role="tablist" aria-label="Execution target"><button id="simulation-tab" role="tab" aria-selected={mode === 'simulation'} aria-controls="simulation-panel" onClick={() => setMode('simulation')}><Circuitry size={17} />Simulation</button>{hasRegisters && <button id="registers-tab" role="tab" aria-selected={mode === 'registers'} aria-controls="registers-panel" onClick={() => { setMode('registers'); if (simState === 'paused' || simState === 'ready') void inspect(); }}><Code size={17} />Registers</button>}<button id="hardware-tab" role="tab" aria-selected={mode === 'hardware'} aria-controls="hardware-panel" onClick={() => setMode('hardware')}><Cpu size={17} />Real hardware</button></div>
           <div hidden={mode !== 'simulation'} id="simulation-panel" role="tabpanel" aria-labelledby="simulation-tab"><div className="simulation-heading"><div><h1>{isPico ? 'Virtual Pico' : isArduino ? 'Virtual Arduino Uno' : 'STM32F4 Discovery'}</h1><p>{isClientWorker ? 'Real firmware. Emulated hardware.' : `${profile?.framework || 'ARM Cortex-M4'} · dedicated Renode session`}</p></div><span className={`simulation-state ${simState === 'running' ? 'is-running' : ''}`}><span />{simLoading ? 'Loading…' : simState === 'empty' ? 'Not started' : simState[0].toUpperCase() + simState.slice(1)}</span></div>
-            {learning && isArduino ? <ExerciseHardware learning={learning} pins={pins} enabled={controlsEnabled} serialReady={controlsEnabled && running} onButton={pressed => void control({ type: 'button', pressed })} onAnalog={(pin, voltage) => worker.current?.postMessage({ type: 'analog', pin, voltage } satisfies SimulatorCommand)} onSerialByte={byte => worker.current?.postMessage({ type: 'serial', byte } satisfies SimulatorCommand)} timeUs={timeUs} trace={trace} /> : <>
+            {learning && isArduino ? <ExerciseHardware learning={learning} pins={pins} enabled={controlsEnabled} onButton={pressed => void control({ type: 'button', pressed })} onAnalog={(pin, voltage) => worker.current?.postMessage({ type: 'analog', pin, voltage } satisfies SimulatorCommand)} timeUs={timeUs} trace={trace} /> : <>
             {isPico ? <><PicoBoard pins={pins} loaded={controlsEnabled} onButton={pressed => void control({ type: 'button', pressed })} /><div className="simulation-caption"><span><Cpu size={15} />rp2040js · browser worker</span><output aria-label="Simulation time">{(timeUs / 1_000_000).toFixed(3)} s</output></div><LogicAnalyzer events={trace} timeUs={timeUs} /><div className="connection-note"><strong>Wiring</strong><p>Onboard LED GP25. External button GP14 to GND. UART0 uses GP0 TX and GP1 RX.</p></div></> : <>
               <Breadboard boardKey={isArduino ? 'arduino-uno' : 'stm32f4-discovery'} pins={pins} enabled={controlsEnabled} onButton={pressed => void control({ type: 'button', pressed })} />
               <div className="simulation-caption"><span><Cpu size={15} />{isArduino ? 'avr8js · browser worker' : 'Renode · ARM execution'}</span><output aria-label="Simulation time">{(timeUs / 1_000_000).toFixed(3)} s</output></div>

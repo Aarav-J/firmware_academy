@@ -1,0 +1,49 @@
+.serial-monitor {
+  display: flex;
+  flex-direction: column;
+  height: 300px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface);
+  color: var(--text);
+}
+.serial-monitor[hidden] { display: none; }
+.serial-monitor-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+}
+.serial-monitor-options label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.serial-monitor-options input[type='checkbox'] { margin: 0; accent-color: var(--accent); width: 13px; height: 13px; }
+.serial-monitor-options select, .serial-monitor-tx select { padding: 4px 5px; min-height: 28px; font-size: 11px; border-radius: var(--radius-sm); }
+.serial-monitor-download { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; }
+.serial-monitor-download .text-button { min-height: 28px; padding: 4px 6px; font-size: 11px; }
+.serial-monitor-rx { position: relative; flex: 1 1 auto; min-height: 24px; }
+.serial-monitor-viewport { height: 100%; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; font: 12px/24px var(--code-font); }
+.serial-monitor-lines { min-width: max-content; padding-inline: 12px; }
+.serial-monitor-line { height: 24px; white-space: pre; tab-size: 4; }
+.serial-monitor-timestamp { display: inline-block; min-width: 11ch; color: var(--muted); font-variant-numeric: tabular-nums; }
+.serial-monitor-empty { margin: 8px 12px; color: var(--muted); font: 12px/1.7 var(--code-font); }
+.serial-monitor-jump { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); border: 1px solid var(--accent); border-radius: 20px; padding: 5px 12px; color: var(--accent); background: var(--surface); white-space: nowrap; font-size: 11px; }
+.serial-monitor-jump:hover { background: var(--accent-soft); }
+.serial-monitor-tx { display: flex; align-items: center; flex: 0 0 auto; gap: 8px; border-top: 1px solid var(--border); padding: 6px 12px; font: 11px var(--code-font); }
+.serial-monitor-tx label { color: var(--muted); }
+.serial-monitor-tx input { flex: 1 1 auto; width: 0; min-width: 40px; min-height: 30px; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--text); font: 12px var(--code-font); }
+.serial-monitor-tx input::placeholder { color: var(--muted); }
+.serial-monitor-tx .secondary-button { padding: 5px 10px; min-height: 30px; font-size: 11px; }
+.serial-monitor-presets { display: flex; flex-wrap: wrap; gap: 4px; padding-inline: 12px; }
+.serial-monitor-presets .text-button { font-size: 11px; color: var(--accent); }
+.serial-monitor-hint, .serial-monitor-error { margin: 0; padding: 0 12px 6px; font-size: 10px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.serial-monitor-error { color: var(--danger); }
+.serial-monitor :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lesson-workbench .output-drawer .serial-monitor { height: 100%; }
+@media (max-width: 600px) {
+  .serial-monitor-options { gap: 6px 10px; padding-inline: 8px; }
+  .serial-monitor-download { margin-inline-start: 0; }
+  .serial-monitor-tx { gap: 5px; padding-inline: 8px; }
+}

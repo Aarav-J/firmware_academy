@@ -32,30 +32,14 @@ function AnalogInputControl({ input, enabled, voltage, onVoltageChange, onAnalog
   );
 }
 
-/** Real UART RX injection: each button writes one actual byte into the simulated USART. Gated on the simulation
- * actually running — before that, Serial.begin() has not executed yet and an injected byte would be silently lost. */
-function SerialCommandControl({ commands, enabled, ready, onSelect, onSerialByte }: { commands: NonNullable<ExerciseStep['serialCommands']>; enabled: boolean; ready: boolean; onSelect: (char: string) => void; onSerialByte: (byte: number) => void }) {
-  return (
-    <div className="serial-command-control">
-      <strong>Send a command</strong>
-      <div className="serial-command-buttons">
-        {commands.map(command => <button key={command.char} type="button" className="secondary-button" disabled={!enabled || !ready} onClick={() => { onSelect(command.char); onSerialByte(command.char.charCodeAt(0)); }}>{command.label}</button>)}
-      </div>
-      <p>Each button sends one real byte into the simulated chip's USART receiver, exactly as a connected device would.{enabled && !ready ? ' Run the sketch first, so Serial.begin() has executed.' : ''}</p>
-    </div>
-  );
-}
-
-export function ExerciseHardware({ learning, pins, enabled, serialReady, timeUs, trace, onButton, onAnalog, onSerialByte }: {
+export function ExerciseHardware({ learning, pins, enabled, timeUs, trace, onButton, onAnalog }: {
   learning: LearningWorkspace;
   pins: number[];
   enabled: boolean;
-  serialReady?: boolean;
   timeUs: number;
   trace: TraceEvent[];
   onButton: (pressed: boolean) => void;
   onAnalog?: (pin: number, voltage: number) => void;
-  onSerialByte?: (byte: number) => void;
 }) {
   const scenario = learning.hardware;
   const draft = learning.circuit;
@@ -64,7 +48,6 @@ export function ExerciseHardware({ learning, pins, enabled, serialReady, timeUs,
   const inspection = useMemo(() => scenario && draft ? inspectCircuit(draft.layout, scenario) : null, [scenario, draft?.layout]);
   const caption = <div className="simulation-caption"><span><Cpu size={15} />Live firmware output</span><output aria-label="Simulation time">{(timeUs / 1_000_000).toFixed(3)} s</output></div>;
   const analogControl = analogInput && onAnalog && <AnalogInputControl key={analogInput.pin} input={analogInput} enabled={enabled} voltage={analogVoltage} onVoltageChange={voltage => learning.onAnalogVoltageChange?.(voltage)} onAnalog={onAnalog} />;
-  const serialControl = learning.serialCommands && onSerialByte && <SerialCommandControl commands={learning.serialCommands} enabled={enabled} ready={!!serialReady} onSelect={char => learning.onSerialCommandChange?.(char)} onSerialByte={onSerialByte} />;
 
   if (scenario && draft) return <>
     <div className="exercise-circuit-summary">
@@ -76,7 +59,6 @@ export function ExerciseHardware({ learning, pins, enabled, serialReady, timeUs,
     {caption}
     <LogicAnalyzer events={trace} timeUs={timeUs} pinLabel={pin => pinLabelFor('arduino-uno', pin)} />
     {analogControl}
-    {serialControl}
   </>;
 
   return <>
@@ -85,6 +67,5 @@ export function ExerciseHardware({ learning, pins, enabled, serialReady, timeUs,
     <LogicAnalyzer events={trace} timeUs={timeUs} pinLabel={pin => pinLabelFor('arduino-uno', pin)} />
     <div className="connection-note"><strong>This exercise uses the onboard LED</strong><p>D13 controls the onboard LED. No breadboard or external wiring is needed.</p></div>
     {analogControl}
-    {serialControl}
   </>;
 }
