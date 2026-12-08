@@ -19,6 +19,8 @@ type Props = {
   onNewProject: () => void;
   displayName: string | null;
   notice?: ReactNode;
+  dailyChallenge?: { dateKey: string; title: string; premise: string; xp: number; completed: boolean };
+  onStartChallenge?: () => void;
 };
 
 type Track = { id: string; label: string; env: string; blurb: string; available: boolean };
@@ -46,7 +48,7 @@ function formatRelative(ts: number) {
   return new Date(ts).toLocaleDateString();
 }
 
-export function LearnerHome({ course, progress, xp, completedLessons, onContinueLesson, onOpenCourse, onOpenProject, onNewProject, displayName, notice }: Props) {
+export function LearnerHome({ course, progress, xp, completedLessons, onContinueLesson, onOpenCourse, onOpenProject, onNewProject, displayName, notice, dailyChallenge, onStartChallenge }: Props) {
   const [projects, setProjects] = useState<SavedProject[]>(listProjects);
   useEffect(() => {
     setProjects(listProjects());
@@ -150,10 +152,11 @@ export function LearnerHome({ course, progress, xp, completedLessons, onContinue
 
         <aside className="lh-side">
           <div className="lh-side-card lh-daily">
-            <div className="lh-side-meta">Daily challenge</div>
-            <div className="lh-daily-name">Coming soon</div>
-            <small>A short, timed task each day. Earns XP and keeps your streak.</small>
-            <button className="lh-cta" disabled>Not yet available</button>
+            <div className="lh-side-meta">Daily challenge · <time dateTime={dailyChallenge?.dateKey}>{dailyChallenge?.dateKey}</time></div>
+            <div className="lh-daily-name">{dailyChallenge?.title ?? 'Daily challenge'}</div>
+            <small>{dailyChallenge?.premise.split(/(?<=[.!?])\s/)[0]}</small>
+            <p role={dailyChallenge?.completed ? 'status' : undefined}>{dailyChallenge?.completed ? `Completed · +${dailyChallenge.xp} XP` : `+${dailyChallenge?.xp ?? 0} XP · Arduino Uno`}</p>
+            <button className="lh-cta" onClick={onStartChallenge}>{dailyChallenge?.completed ? 'Practice again' : 'Start challenge'}<ArrowRight size={16} weight="bold" /></button>
           </div>
 
           <div className="lh-side-card lh-level">
@@ -215,9 +218,8 @@ function persistStreak(state: StreakState) {
   } catch { /* ignore */ }
 }
 
-function updateStreak(previous: StreakState, completedSteps: string[]): StreakState {
+function updateStreak(previous: StreakState, completedSteps: string[], today = todayKey()): StreakState {
   if (completedSteps.length === 0) return previous;
-  const today = todayKey();
   if (previous.lastActiveDay === today) return previous;
   const gap = previous.lastActiveDay ? daysBetween(previous.lastActiveDay, today) : null;
   const count = gap === 1 || gap === 0 ? previous.count + 1 : 1;
@@ -227,12 +229,20 @@ function updateStreak(previous: StreakState, completedSteps: string[]): StreakSt
   return next;
 }
 
+/** Daily activities and lessons share the same once-per-local-day streak. */
+export function markStreakHit(dateKey = todayKey()): StreakState {
+  const previous = loadStreak();
+  // A delayed sync of yesterday's result must never move the streak backwards.
+  if (previous.lastActiveDay > dateKey) return previous;
+  return updateStreak(previous, ['daily-challenge'], dateKey);
+}
+
 function StreakCard({ progress }: { progress: LearningProgress }) {
   const [state, setState] = useState<StreakState>(loadStreak);
-  useEffect(() => subscribeLearningStorage((key, remote, otherTab) => {
-    if (key === STREAK_KEY && (remote || otherTab)) setState(loadStreak());
+  useEffect(() => subscribeLearningStorage(key => {
+    if (key === STREAK_KEY) setState(loadStreak());
   }), []);
-  useEffect(() => { setState(prev => updateStreak(prev, progress.completedSteps)); }, [progress.completedSteps.length]);
+  useEffect(() => { setState(updateStreak(loadStreak(), progress.completedSteps)); }, [progress.completedSteps.length]);
   const today = new Date();
   const dayLabels = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
   const letters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];

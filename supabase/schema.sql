@@ -199,4 +199,28 @@ grant execute on function public.valid_learning_progress(jsonb) to authenticated
 revoke all on function public.keep_latest_sync_row() from public, anon, authenticated;
 revoke all on function public.merge_learning_progress() from public, anon, authenticated;
 
+-- Daily challenges are an append-only completion ledger, not mutable XP counters.
+create table if not exists public.daily_challenge_results (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  date_key date not null,
+  challenge_id text not null check (length(btrim(challenge_id)) > 0),
+  completed_at timestamptz not null default now(),
+  xp integer not null check (xp >= 0),
+  primary key (user_id, date_key, challenge_id)
+);
+
+-- The primary key covers owner + date queries. This index supports completion history.
+create index if not exists daily_challenge_results_user_completed_at_idx
+  on public.daily_challenge_results (user_id, completed_at desc);
+
+alter table public.daily_challenge_results enable row level security;
+drop policy if exists daily_challenge_results_owner_read on public.daily_challenge_results;
+create policy daily_challenge_results_owner_read on public.daily_challenge_results
+  for select to authenticated using (user_id = (select auth.uid()));
+drop policy if exists daily_challenge_results_owner_insert on public.daily_challenge_results;
+create policy daily_challenge_results_owner_insert on public.daily_challenge_results
+  for insert to authenticated with check (user_id = (select auth.uid()));
+revoke all on table public.daily_challenge_results from public, anon, authenticated;
+grant select, insert on table public.daily_challenge_results to authenticated;
+
 commit;
