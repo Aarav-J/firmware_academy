@@ -134,8 +134,8 @@ export default function LearningApp() {
   }, [dark]);
 
   useEffect(() => {
-    // Browsing and explicit previews must never create or modify learner progress.
-    if (!authUser) return;
+    // Preserve the legacy migration source for signed-in users; guests still save locally.
+    if (authUser) return;
     try { localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress)); setStorageError(false); }
     catch { setStorageError(true); }
   }, [progress, authUser]);

@@ -94,6 +94,20 @@ describe('account gating', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('preserves the legacy migration source when a signed-in learner completes a step', async () => {
+    const stored = JSON.stringify(initialProgress(arduinoCourse));
+    localStorage.setItem(PROGRESS_STORAGE_KEY, stored);
+    auth.session = userSession;
+    history.replaceState(null, '', `/${firstHash}`);
+    render(createElement(LearningApp));
+    await screen.findByRole('heading', { name: firstLesson.steps[0].title });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByRole('heading', { name: firstLesson.steps[1].title });
+    expect(screen.getByRole('button', { name: `Learn: ${firstLesson.steps[0].title}, step 1 of ${firstLesson.steps.length}, completed` })).toBeTruthy();
+    expect(localStorage.getItem(PROGRESS_STORAGE_KEY)).toBe(stored);
+  });
+
   it.each(['#/projects', '#/projects/local-project', '#/workbench', '#/home', firstHash])('blocks direct entry to %s without changing the URL', async hash => {
     history.replaceState(null, '', `/${hash}`);
     render(createElement(LearningApp));
