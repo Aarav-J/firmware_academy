@@ -4,7 +4,8 @@ import { ArrowRight, Lightning, Plus } from '@phosphor-icons/react';
 import type { Course, LearningProgress, Lesson } from './types';
 import { stepKey } from './types';
 import { courseLessons, lessonComplete, resumeStep } from './progress';
-import { listProjects, type SavedProject } from './projects';
+import { listProjects, PROJECT_LIST_KEY, type SavedProject } from './projects';
+import { notifyLearningStorage, subscribeLearningStorage } from './syncStorage';
 import type { ProjectId } from '../workbench-contracts';
 
 type Props = {
@@ -47,7 +48,10 @@ function formatRelative(ts: number) {
 
 export function LearnerHome({ course, progress, xp, completedLessons, onContinueLesson, onOpenCourse, onOpenProject, onNewProject, displayName, notice }: Props) {
   const [projects, setProjects] = useState<SavedProject[]>(listProjects);
-  useEffect(() => { setProjects(listProjects()); }, []);
+  useEffect(() => {
+    setProjects(listProjects());
+    return subscribeLearningStorage(key => { if (key === PROJECT_LIST_KEY) setProjects(listProjects()); });
+  }, []);
 
   const lessons = courseLessons(course);
   const currentLesson = lessons.find(item => item.id === progress.lessonId) ?? lessons[0];
@@ -173,8 +177,8 @@ export function LearnerHome({ course, progress, xp, completedLessons, onContinue
   );
 }
 
-const STREAK_KEY = 'firmware-academy:streak:v1';
-type StreakState = { lastActiveDay: string; count: number; weekly: string[] };
+export const STREAK_KEY = 'firmware-academy:streak:v1';
+export type StreakState = { lastActiveDay: string; count: number; weekly: string[] };
 
 function todayKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -202,7 +206,13 @@ function loadStreak(): StreakState {
 }
 
 function persistStreak(state: StreakState) {
-  try { localStorage.setItem(STREAK_KEY, JSON.stringify(state)); } catch { /* ignore */ }
+  try {
+    const previousClock: string = JSON.parse(localStorage.getItem(STREAK_KEY + ':updated_at') || '"1970-01-01T00:00:00.000Z"');
+    const clock = new Date(Math.max(Date.now(), (Date.parse(previousClock) || 0) + 1)).toISOString();
+    localStorage.setItem(STREAK_KEY, JSON.stringify(state));
+    localStorage.setItem(STREAK_KEY + ':updated_at', JSON.stringify(clock));
+    notifyLearningStorage(STREAK_KEY);
+  } catch { /* ignore */ }
 }
 
 function updateStreak(previous: StreakState, completedSteps: string[]): StreakState {
@@ -219,6 +229,9 @@ function updateStreak(previous: StreakState, completedSteps: string[]): StreakSt
 
 function StreakCard({ progress }: { progress: LearningProgress }) {
   const [state, setState] = useState<StreakState>(loadStreak);
+  useEffect(() => subscribeLearningStorage((key, remote, otherTab) => {
+    if (key === STREAK_KEY && (remote || otherTab)) setState(loadStreak());
+  }), []);
   useEffect(() => { setState(prev => updateStreak(prev, progress.completedSteps)); }, [progress.completedSteps.length]);
   const today = new Date();
   const dayLabels = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];

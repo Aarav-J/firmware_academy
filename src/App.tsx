@@ -9,7 +9,8 @@ import type { CompileResult, SimulatorCommand, SimulatorMessage, TraceEvent } fr
 import type { ProjectBuildResult, ProjectId, RegisterSnapshot, RenodeCommand, RenodeFrame, RenodeSessionInfo } from './workbench-contracts';
 import { ARDUINO_EXAMPLES, examples } from './examples';
 import { useEnvironmentCatalog } from './environment-catalog';
-import { PROJECT_FILES_PREFIX } from './learning/projects';
+import { PROJECT_FILES_PREFIX, saveProjectFiles } from './learning/projects';
+import { subscribeLearningStorage } from './learning/syncStorage';
 import { pinLabelFor } from './board-pinouts';
 import { appendSerial, decodeBase64, retainPinTrace } from './trace';
 import { apiRequest, BrowserRenodeSession } from './renode-client';
@@ -181,10 +182,14 @@ export default function App({ learning, project, darkMode, paneDivider }: { lear
 
   useEffect(() => {
     if (learning || !project) return;
-    const save = () => { try { localStorage.setItem(PROJECT_FILES_PREFIX + project.id, JSON.stringify(files)); } catch { /* Editing remains possible if browser storage is full. */ } };
-    const timer = setTimeout(save, 300);
-    return () => { clearTimeout(timer); save(); };
+    try { saveProjectFiles(project.id, files); } catch { /* Editing remains possible if browser storage is full. */ }
   }, [files, learning, project?.id]);
+  useEffect(() => {
+    if (learning || !project) return;
+    return subscribeLearningStorage((key, remote, otherTab) => {
+      if ((remote || otherTab) && key === PROJECT_FILES_PREFIX + project.id) setFiles(readProjectFiles(project.id));
+    });
+  }, [learning, project?.id]);
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; }, [dark]);
   useEffect(() => { if (darkMode !== undefined) setDark(darkMode); }, [darkMode]);
   useEffect(() => {
@@ -406,6 +411,10 @@ export default function App({ learning, project, darkMode, paneDivider }: { lear
 
   function restoreTemplate() {
     if (!profile || !window.confirm(`Restore all ${profile.name} project files? Your saved edits for this profile will be replaced.`)) return;
+    // Record removals before sync can fetch the old remote sources again.
+    if (project) {
+      try { saveProjectFiles(project.id, {}); } catch { /* The template still restores for this visit. */ }
+    }
     setFiles({});
   }
 

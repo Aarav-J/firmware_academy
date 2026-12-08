@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Circuitry, Cpu, Plus, Trash } from '@phosphor-icons/react';
 import { useEnvironmentCatalog } from '../environment-catalog';
-import { createProject, deleteProject, listProjects } from './projects';
+import { createProject, deleteProject, listProjects, PROJECT_LIST_KEY } from './projects';
+import { subscribeLearningStorage } from './syncStorage';
 import type { SavedProject } from './projects';
 import type { ProjectId } from '../workbench-contracts';
 import './projects.css';
@@ -21,6 +22,9 @@ function relativeTime(timestamp: number): string {
 export function ProjectsHome({ onOpen }: { onOpen: (id: string) => void }) {
   const [projects, setProjects] = useState<SavedProject[]>(listProjects);
   const [creating, setCreating] = useState(false);
+  useEffect(() => subscribeLearningStorage(key => {
+    if (key === PROJECT_LIST_KEY) setProjects(listProjects());
+  }), []);
 
   function remove(project: SavedProject) {
     if (!window.confirm(`Delete "${project.name}"? Its files cannot be recovered.`)) return;

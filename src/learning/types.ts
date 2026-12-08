@@ -111,7 +111,16 @@ export type Course = {
   board: string;
   units: CourseUnit[];
 };
+/** Persisted per-field clocks let unrelated offline edits merge independently. */
+export type ProgressTimestamps = {
+  location: string;
+  drafts: Record<string, string>;
+  predictions: Record<string, string>;
+  circuits: Record<string, string>;
+};
 export type LearningProgress = {
+  updated_at?: string;
+  syncTimestamps?: ProgressTimestamps;
   version: 1;
   lessonId: string;
   stepId: string;
