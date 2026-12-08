@@ -25,10 +25,11 @@ const LOCKED_TRACKS: TrackCard[] = [
   { n: '03', title: 'Zephyr RTOS on STM32', board: 'STM32F4 Discovery', blurb: 'Devicetree, threads and the driver model. Build firmware the way production teams do.', topics: ['west', 'Devicetree', 'Kconfig', 'k_thread', 'k_sem', 'sensor API'], locked: true },
 ];
 
-export function CourseTimeline({ course, progress, onOpenLesson }: {
+export function CourseTimeline({ course, progress, onOpenLesson, signedOut = false }: {
   course: Course;
   progress: LearningProgress;
   onOpenLesson: (lessonId: string) => void;
+  signedOut?: boolean;
 }) {
   const completedSteps = new Set(progress.completedSteps);
   const lessons = course.units.flatMap(unit => unit.lessons);
@@ -79,7 +80,7 @@ export function CourseTimeline({ course, progress, onOpenLesson }: {
       {currentLesson && (
         <div className="ct-start">
           <button className="ct-primary" type="button" onClick={() => onOpenLesson(currentLesson.id)}>
-            {currentComplete ? 'Review lesson' : hasStarted ? 'Continue learning' : 'Start learning'}
+            {signedOut ? 'Sign in to start' : currentComplete ? 'Review lesson' : hasStarted ? 'Continue learning' : 'Start learning'}
             <ArrowRight size={18} aria-hidden="true" />
           </button>
           <span className="ct-start-caption">
@@ -121,7 +122,7 @@ export function CourseTimeline({ course, progress, onOpenLesson }: {
                         const done = isComplete(lesson);
                         const stepCount = completedStepCount(lesson);
                         const current = lesson.id === currentLesson?.id;
-                        const action = done ? 'Review' : stepCount > 0 ? 'Continue' : 'Open';
+                        const action = signedOut ? 'Sign in to start' : done ? 'Review' : stepCount > 0 ? 'Continue' : 'Open';
                         return (
                           <li key={lesson.id}>
                             <button
@@ -136,9 +137,10 @@ export function CourseTimeline({ course, progress, onOpenLesson }: {
                               <span className="ct-lesson-content">
                                 <span className="ct-lesson-title-line"><strong>{unitIndex + 1}.{lessonIndex + 1} {lesson.title}</strong>{current && hasStarted && !done && <span className="ct-lesson-status ct-status-current">You're here</span>}</span>
                                 <span className="ct-lesson-description">{lesson.description}</span>
+                                {signedOut && <span className="ct-lesson-sign-in">Sign in to start</span>}
                               </span>
                               <span className={`ct-lesson-stat${done ? ' ct-status-complete' : current ? ' ct-status-current' : ''}`}>{done ? 'Done' : current ? 'In progress' : ''}</span>
-                              <span className="ct-lesson-action">{action}</span>
+                              {!signedOut && <span className="ct-lesson-action">{action}</span>}
                             </button>
                           </li>
                         );

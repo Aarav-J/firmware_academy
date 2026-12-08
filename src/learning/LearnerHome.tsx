@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { ArrowRight, Lightning, Plus } from '@phosphor-icons/react';
 import type { Course, LearningProgress, Lesson } from './types';
 import { stepKey } from './types';
@@ -16,6 +17,7 @@ type Props = {
   onOpenProject: (id: string) => void;
   onNewProject: () => void;
   displayName: string | null;
+  notice?: ReactNode;
 };
 
 type Track = { id: string; label: string; env: string; blurb: string; available: boolean };
@@ -43,7 +45,7 @@ function formatRelative(ts: number) {
   return new Date(ts).toLocaleDateString();
 }
 
-export function LearnerHome({ course, progress, xp, completedLessons, onContinueLesson, onOpenCourse, onOpenProject, onNewProject, displayName }: Props) {
+export function LearnerHome({ course, progress, xp, completedLessons, onContinueLesson, onOpenCourse, onOpenProject, onNewProject, displayName, notice }: Props) {
   const [projects, setProjects] = useState<SavedProject[]>(listProjects);
   useEffect(() => { setProjects(listProjects()); }, []);
 
@@ -79,6 +81,7 @@ export function LearnerHome({ course, progress, xp, completedLessons, onContinue
         <p>{completedLessons} of {lessons.length} lessons complete</p>
       </div>
 
+      {notice}
       <div className="lh-grid">
         <section className="lh-main">
           <article className="lh-continue" aria-label="Continue where you left off">

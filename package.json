@@ -14,7 +14,8 @@
     "start:native": "FIRMWARE_COMPILER_MODE=native npm start",
     "setup:pico": "tsx scripts/setup-pico.ts",
     "test:native": "FIRMWARE_COMPILER_MODE=native npm test",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "test:unit": "vitest run"
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",
@@ -29,13 +30,16 @@
     "rp2040js": "^1.2.0"
   },
   "devDependencies": {
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.4.0",
     "concurrently": "^9.1.0",
+    "jsdom": "^26.1.0",
     "tsx": "^4.19.0",
     "typescript": "^5.8.0",
-    "vite": "^6.2.0"
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12"
   }
 }
