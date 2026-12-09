@@ -59,15 +59,15 @@ export function EdgeEventExplainer() {
         <div className="lc-edge-waveform" role="img" aria-label={`Digital reading sequence, step ${index + 1} of ${length}`}>
           <div className="lc-edge-axis-labels" aria-hidden="true"><span>HI</span><span>LO</span></div>
           <div className="lc-edge-svg-wrap">
-            <svg viewBox={`0 0 ${length * 40} 76`} preserveAspectRatio="none">
-              <line x1="0" y1="20" x2={length * 40} y2="20" className="lc-edge-gridline" strokeDasharray="2 4" />
-              <line x1="0" y1="56" x2={length * 40} y2="56" className="lc-edge-gridline" strokeDasharray="2 4" />
+            <svg viewBox={`0 0 ${length * 24} 44`} preserveAspectRatio="xMidYMid meet">
+              <line x1="0" y1="10" x2={length * 24} y2="10" className="lc-edge-gridline" strokeDasharray="1 3" />
+              <line x1="0" y1="34" x2={length * 24} y2="34" className="lc-edge-gridline" strokeDasharray="1 3" />
               {EDGE_SEQUENCE.map((value, idx) => {
                 const next = EDGE_SEQUENCE[idx + 1];
-                const y = value ? 20 : 56;
-                const nextY = next === undefined ? y : next ? 20 : 56;
-                const x1 = idx * 40;
-                const x2 = (idx + 1) * 40;
+                const y = value ? 10 : 34;
+                const nextY = next === undefined ? y : next ? 10 : 34;
+                const x1 = idx * 24;
+                const x2 = (idx + 1) * 24;
                 const active = idx <= index;
                 const className = `lc-edge-trace${active ? ' is-active' : ''}`;
                 return (
@@ -77,7 +77,7 @@ export function EdgeEventExplainer() {
                   </g>
                 );
               })}
-              {transitions.map(step => <circle key={step} cx={step * 40} cy="56" r="5" className={`lc-edge-marker${step <= index ? ' is-active' : ''}`} />)}
+              {transitions.map(step => <circle key={step} cx={step * 24} cy="34" r="3" className={`lc-edge-marker${step <= index ? ' is-active' : ''}`} />)}
             </svg>
             <div className="lc-edge-ticks">
               {EDGE_SEQUENCE.map((value, idx) => (

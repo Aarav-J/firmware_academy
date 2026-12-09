@@ -319,38 +319,34 @@
 }
 
 /* ---------- Edge event explainer ---------- */
-.lc-edge-stage { gap: 16px; padding: 20px; background: linear-gradient(180deg, color-mix(in oklch, var(--surface-sunken) 80%, var(--surface)), var(--surface)); }
-.lc-edge-waveform { position: relative; padding: 18px 20px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
-.lc-edge-waveform::before { content: 'INPUT (D2)'; position: absolute; top: 10px; left: 12px; font: 600 9px/1 var(--code-font); color: var(--muted); letter-spacing: .14em; }
-.lc-edge-axis-labels { position: absolute; top: 24px; bottom: 54px; left: 8px; width: 20px; display: flex; flex-direction: column; justify-content: space-between; font: 600 9px/1 var(--code-font); color: var(--muted); letter-spacing: .08em; }
-.lc-edge-svg-wrap { position: relative; margin-left: 24px; }
-.lc-edge-waveform svg { display: block; width: 100%; height: 76px; overflow: visible; }
+.lc-edge-stage { gap: 14px; padding: 18px; max-width: 580px; margin-inline: auto; background: var(--surface); }
+.lc-edge-waveform { position: relative; padding: 24px 16px 10px 42px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-sunken); overflow: hidden; }
+.lc-edge-waveform::before { content: 'INPUT · D2'; position: absolute; top: 9px; left: 14px; font: 500 9px/1 var(--code-font); color: var(--faint); letter-spacing: .14em; }
+.lc-edge-axis-labels { position: absolute; top: 24px; bottom: 30px; left: 14px; width: 18px; display: flex; flex-direction: column; justify-content: space-between; font: 500 9px/1 var(--code-font); color: var(--faint); letter-spacing: .06em; }
+.lc-edge-svg-wrap { position: relative; }
+.lc-edge-waveform svg { display: block; width: 100%; height: 48px; overflow: visible; }
 .lc-edge-gridline { stroke: var(--border); stroke-width: 1; opacity: .5; }
-.lc-edge-trace { stroke: color-mix(in oklch, var(--muted) 35%, var(--surface-sunken)); stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; fill: none; transition: stroke 150ms ease; }
-.lc-edge-trace.is-active { stroke: var(--accent); stroke-width: 2.5; }
-.lc-edge-marker { fill: var(--surface); stroke: color-mix(in oklch, var(--coral) 50%, var(--muted)); stroke-width: 1.5; opacity: .35; transition: opacity 150ms ease, fill 150ms ease, stroke 150ms ease; }
+.lc-edge-trace { stroke: color-mix(in oklch, var(--muted) 30%, var(--surface-sunken)); stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; fill: none; transition: stroke 150ms ease; vector-effect: non-scaling-stroke; }
+.lc-edge-trace.is-active { stroke: var(--accent); stroke-width: 2; }
+.lc-edge-marker { fill: var(--surface-sunken); stroke: color-mix(in oklch, var(--coral) 50%, var(--muted)); stroke-width: 1.5; opacity: .4; transition: opacity 150ms ease, fill 150ms ease, stroke 150ms ease; vector-effect: non-scaling-stroke; }
 .lc-edge-marker.is-active { fill: var(--coral); stroke: var(--coral); opacity: 1; }
-.lc-edge-ticks { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 3px; margin-top: 12px; }
-.lc-edge-tick { position: relative; display: flex; align-items: center; justify-content: center; height: 24px; padding: 0; border: 0; background: transparent; color: var(--faint); font: 600 10px/1 var(--code-font); cursor: pointer; transition: color 120ms ease; }
-.lc-edge-tick::before { content: ''; position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 3px; height: 8px; border-radius: 2px; background: var(--border); transition: background 120ms ease, height 120ms ease; }
+.lc-edge-ticks { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 0; margin-top: 8px; }
+.lc-edge-tick { position: relative; display: flex; align-items: flex-end; justify-content: center; height: 18px; padding: 0; border: 0; background: transparent; color: var(--faint); font: 500 9px/1 var(--code-font); cursor: pointer; transition: color 120ms ease; }
+.lc-edge-tick::before { content: ''; position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 1px; height: 4px; background: var(--border); transition: background 120ms ease, height 120ms ease; }
 .lc-edge-tick:hover { color: var(--text); }
 .lc-edge-tick:hover::before { background: var(--muted); }
-.lc-edge-tick.is-past { color: var(--muted); }
 .lc-edge-tick.is-past::before { background: color-mix(in oklch, var(--accent) 45%, var(--border)); }
 .lc-edge-tick.is-current { color: var(--accent); }
-.lc-edge-tick.is-current::before { background: var(--accent); height: 12px; }
-.lc-edge-tick-index { margin-top: 12px; }
-.lc-edge-playhead { position: absolute; top: 0; bottom: 24px; width: 1.5px; margin-left: -0.75px; background: var(--accent); transition: left 200ms cubic-bezier(.4,.2,.2,1); pointer-events: none; }
-.lc-edge-playhead::before, .lc-edge-playhead::after { content: ''; position: absolute; left: 50%; width: 7px; height: 7px; background: var(--accent); border-radius: 50%; transform: translateX(-50%); }
-.lc-edge-playhead::before { top: -4px; }
-.lc-edge-playhead::after { bottom: -4px; }
-.lc-edge-readout { display: grid; grid-template-columns: 1fr auto 1fr; gap: 20px; align-items: stretch; padding: 16px 20px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
-.lc-edge-stat { display: flex; flex-direction: column; gap: 6px; font: 600 10px/1 var(--code-font); color: var(--muted); letter-spacing: .12em; text-transform: uppercase; }
-.lc-edge-stat strong { font: 500 24px/1 'Space Grotesk', sans-serif; color: var(--text); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.lc-edge-tick.is-current::before { background: var(--accent); height: 7px; width: 2px; }
+.lc-edge-tick-index { padding-bottom: 1px; }
+.lc-edge-playhead { position: absolute; top: -4px; height: 56px; width: 1px; margin-left: -0.5px; background: var(--accent); transition: left 200ms cubic-bezier(.4,.2,.2,1); pointer-events: none; }
+.lc-edge-playhead::before { content: ''; position: absolute; top: -3px; left: 50%; width: 5px; height: 5px; background: var(--accent); border-radius: 50%; transform: translateX(-50%); }
+.lc-edge-readout { display: grid; grid-template-columns: 1fr auto 1fr; gap: 18px; align-items: center; padding: 14px 18px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-sunken); }
+.lc-edge-stat { display: flex; flex-direction: column; gap: 4px; font: 500 9px/1 var(--code-font); color: var(--faint); letter-spacing: .12em; text-transform: uppercase; }
+.lc-edge-stat strong { font: 500 18px/1 'Space Grotesk', sans-serif; color: var(--text); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .lc-edge-stat:last-child { text-align: right; align-items: flex-end; }
-.lc-edge-event { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 999px; font: 600 11px/1 var(--code-font); color: var(--muted); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; transition: color 200ms ease, border-color 200ms ease, background-color 200ms ease; align-self: center; }
-.lc-edge-event::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .5; }
+.lc-edge-event { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; font: 500 10px/1 var(--code-font); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; transition: color 200ms ease, border-color 200ms ease, background-color 200ms ease; }
+.lc-edge-event::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .5; }
 .lc-edge-event.is-firing { color: #fff; background: var(--coral); border-color: var(--coral); }
-.lc-edge-event.is-firing::before { opacity: 1; animation: lc-edge-pulse 1.2s ease-in-out infinite; }
-@keyframes lc-edge-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklch, white 70%, transparent); } 50% { box-shadow: 0 0 0 4px transparent; } }
-@media (prefers-reduced-motion: reduce) { .lc-edge-playhead, .lc-edge-event, .lc-edge-event::before { transition: none; animation: none; } }
+.lc-edge-event.is-firing::before { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .lc-edge-playhead, .lc-edge-event { transition: none; }}
