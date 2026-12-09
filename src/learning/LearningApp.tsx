@@ -212,31 +212,39 @@ export default function LearningApp() {
     else location.hash = hash;
   }
 
-  const workbenchActive = !!lesson && step?.kind === 'exercise' && !complete;
+  const lessonWorkbenchActive = !!lesson && step?.kind === 'exercise' && !complete;
+  const workbenchActive = !!authUser && (lessonWorkbenchActive || route.view === 'challenge' || route.view === 'project');
+  const workspaceSelector = route.view === 'project' ? '.academy-free-workbench' : '.academy-exercise-workspace';
+  const runSelector = route.view === 'project'
+    ? '.academy-free-workbench .run-controls button.primary-button'
+    : '.academy-exercise-controls button[aria-label="Build and run sketch"]';
   const shortcutsBlocked = shortcutHelpOpen || showPrompt;
   useKeyboardShortcuts({
     'g h': shortcutsBlocked ? undefined : () => go('#/home'),
     'g c': shortcutsBlocked ? undefined : () => go('#/course'),
     'g p': shortcutsBlocked ? undefined : () => go('#/projects'),
     'g d': shortcutsBlocked ? undefined : () => go('#/challenge'),
-    '?': () => setShortcutHelpOpen(true),
+    '?': shortcutsBlocked ? undefined : () => setShortcutHelpOpen(true),
     Escape: () => {
       if (shortcutHelpOpen) setShortcutHelpOpen(false);
       else if (showPrompt) { setPromptDismissed(true); setPromptRequested(false); }
       else if (outlineOpen) { setOutlineOpen(false); outlineButton.current?.focus(); }
     },
-    r: workbenchActive && !shortcutsBlocked ? () => document.querySelector<HTMLButtonElement>('.academy-exercise-controls button[aria-label="Build and run sketch"]')?.click() : undefined,
+    // Look up mounted controls at keypress time: loading, missing projects, and
+    // challenge results have no controls and must remain silent no-ops.
+    r: workbenchActive && !shortcutsBlocked ? () => document.querySelector<HTMLButtonElement>(runSelector)?.click() : undefined,
     '.': workbenchActive && !shortcutsBlocked ? () => {
-      const serialTab = document.querySelector<HTMLButtonElement>('.academy-exercise-workspace #serial-tab');
-      const drawer = document.querySelector('.academy-exercise-workspace .output-drawer-toggle');
+      const serialTab = document.querySelector<HTMLButtonElement>(`${workspaceSelector} #serial-tab`);
+      const drawer = document.querySelector(`${workspaceSelector} .output-drawer-toggle`);
       // Selecting an already-open Serial tab toggles it closed; avoid that.
-      if (serialTab?.getAttribute('aria-selected') !== 'true' || drawer?.getAttribute('aria-expanded') !== 'true') serialTab?.click();
+      // Standalone project consoles have no collapsible drawer.
+      if (serialTab?.getAttribute('aria-selected') !== 'true' || (drawer && drawer.getAttribute('aria-expanded') !== 'true')) serialTab?.click();
     } : undefined,
-    '[': workbenchActive && !shortcutsBlocked ? () => {
+    '[': lessonWorkbenchActive && !shortcutsBlocked ? () => {
       const previous = lesson.steps[lesson.steps.indexOf(step) - 1];
       if (previous) go(`#/learn/${lesson.id}/${previous.id}`);
     } : undefined,
-    ']': workbenchActive && !shortcutsBlocked ? () => {
+    ']': lessonWorkbenchActive && !shortcutsBlocked ? () => {
       const next = lesson.steps[lesson.steps.indexOf(step) + 1];
       if (next) go(`#/learn/${lesson.id}/${next.id}`);
     } : undefined,

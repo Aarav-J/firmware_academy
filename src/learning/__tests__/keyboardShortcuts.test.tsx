@@ -5,6 +5,7 @@ import LearningApp from '../LearningApp';
 import { useKeyboardShortcuts } from '../useKeyboardShortcuts';
 import { arduinoCourse } from '../course';
 import { courseLessons } from '../progress';
+import { createProject } from '../projects';
 
 const auth = vi.hoisted(() => ({ signedIn: true }));
 const workbench = vi.hoisted(() => ({ run: vi.fn() }));
@@ -17,15 +18,16 @@ vi.mock('../auth', () => ({
   displayName: () => 'Test learner', avatarUrl: () => undefined,
   signInWithProvider: vi.fn(), signOut: vi.fn(),
 }));
-vi.mock('../../App', () => ({ default: function MockWorkbench({ learning }: { learning: { onControls: (value: unknown) => void } }) {
+vi.mock('../../App', () => ({ default: function MockWorkbench({ learning }: { learning?: { onControls: (value: unknown) => void } }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState('build');
   // Expose the same UI control contract as the real workbench.
   return <>
-    <button onClick={() => learning.onControls({ available: true, run: workbench.run })}>Ready workbench</button>
+    {learning ? <button onClick={() => learning.onControls({ available: true, run: workbench.run })}>Ready workbench</button> :
+      <div className="workbench-toolbar"><div className="run-controls"><button className="primary-button" onClick={workbench.run}>Build &amp; run</button></div></div>}
     <div className="cm-editor" tabIndex={0} data-testid="editor" />
     <button id="serial-tab" role="tab" aria-selected={tab === 'serial'} onClick={() => { setOpen(tab === 'serial' ? !open : true); setTab('serial'); }}>Serial</button>
-    <button className="output-drawer-toggle" aria-expanded={open}>Output console</button>
+    {learning && <button className="output-drawer-toggle" aria-expanded={open}>Output console</button>}
   </>;
 } }));
 
@@ -120,6 +122,61 @@ describe('LearningApp shortcuts', () => {
     expect(location.hash).toBe('#/home');
   });
 
+  it('does not open help over the sign-in prompt, but enables it after Esc', async () => {
+    auth.signedIn = false;
+    render(<LearningApp />);
+    await act(async () => {
+      location.hash = '#/home';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    const prompt = await screen.findByRole('dialog', { name: 'Sign in to start building' });
+    press('?', prompt);
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Sign in to start building' })).toBe(prompt);
+    press('Escape', prompt);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    press('?');
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
+  });
+
+  it.each(['challenge', 'project'])('uses Run and Serial controls on the %s workbench', async view => {
+    const hash = view === 'challenge' ? '#/challenge' : `#/projects/${createProject('Shortcut sketch', 'arduino-uno').id}`;
+    history.replaceState(null, '', `/${hash}`);
+    render(<LearningApp />);
+    if (view === 'challenge') fireEvent.click(await screen.findByRole('button', { name: 'Ready workbench' }));
+    else await screen.findByRole('button', { name: 'Build & run' });
+    press('r');
+    expect(workbench.run).toHaveBeenCalledTimes(1);
+    press('.');
+    expect(screen.getByRole('tab', { name: 'Serial' }).getAttribute('aria-selected')).toBe('true');
+    if (view === 'challenge') expect(screen.getByRole('button', { name: 'Output console' }).getAttribute('aria-expanded')).toBe('true');
+    press('.');
+    expect(screen.getByRole('tab', { name: 'Serial' }).getAttribute('aria-selected')).toBe('true');
+    if (view === 'challenge') expect(screen.getByRole('button', { name: 'Output console' }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it.each(['challenge', 'project'])('does not navigate lesson steps on the %s workbench', async view => {
+    const hash = view === 'challenge' ? '#/challenge' : `#/projects/${createProject('Shortcut sketch', 'arduino-uno').id}`;
+    history.replaceState(null, '', `/${hash}`);
+    render(<LearningApp />);
+    await screen.findByRole('tab', { name: 'Serial' });
+    press('[');
+    expect(location.hash).toBe(hash);
+    press(']');
+    expect(location.hash).toBe(hash);
+    expect(workbench.run).not.toHaveBeenCalled();
+    expect(screen.getByRole('tab', { name: 'Serial' }).getAttribute('aria-selected')).toBe('false');
+  });
+
+  it.each(['#/course', '#/projects', '#/projects/missing'])('ignores workbench keys when no workbench is mounted on %s', async hash => {
+    history.replaceState(null, '', `/${hash}`);
+    await openApp();
+    for (const key of ['r', '.', '[', ']']) press(key);
+    expect(location.hash).toBe(hash);
+    expect(workbench.run).not.toHaveBeenCalled();
+    expect(screen.queryByRole('tab', { name: 'Serial' })).toBeNull();
+  });
+
   it('uses existing workbench Run and Serial controls; step navigation does not complete work', async () => {
     const lesson = courseLessons(arduinoCourse).find(item => item.steps.some(step => step.kind === 'exercise'))!;
     const step = lesson.steps.find(item => item.kind === 'exercise')!;
@@ -192,6 +249,21 @@ describe('useKeyboardShortcuts', () => {
     }
     press('g'); press('x'); press('h');
     expect(onHome).not.toHaveBeenCalled();
+    chord('h');
+    expect(onHome).toHaveBeenCalledOnce();
+  });
+
+  it.each(['dialog', 'aria'])('blocks shortcuts while another %s modal is open', kind => {
+    const onHome = vi.fn();
+    render(<HookHarness onHome={onHome} />);
+    const modal = document.createElement(kind === 'dialog' ? 'dialog' : 'div');
+    if (kind === 'dialog') modal.setAttribute('open', '');
+    else { modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); }
+    document.body.append(modal);
+    try {
+      chord('h');
+      expect(onHome).not.toHaveBeenCalled();
+    } finally { modal.remove(); }
     chord('h');
     expect(onHome).toHaveBeenCalledOnce();
   });
