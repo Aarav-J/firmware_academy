@@ -9,7 +9,8 @@ import { AnalogInputExplainer, BlockingDelayExplainer, DebounceExplainer, DutyCy
 import './lesson-content.css';
 
 /** Detect and wrap code-like tokens in <code> tags for predict prompts and options. */
-const CODE_TOKEN_PATTERN = /\b(setup|loop|void|int|bool|char|unsigned|long|float|double|if|else|while|for|return|true|false|HIGH|LOW|INPUT|OUTPUT|INPUT_PULLUP|LED_BUILTIN|Serial|EEPROM|Wire|SPI|pinMode|digitalWrite|digitalRead|analogRead|analogWrite|delay|millis|micros|attachInterrupt|detachInterrupt|interrupts|noInterrupts)(?:\(\))?\b|\b[A-Z][A-Z0-9_]{2,}\b|\b(?:D|A|pin\s*)?\d{1,2}\b|\b0x[0-9A-Fa-f]+\b|\b[a-z]+[A-Z][a-zA-Z0-9]*\b/g;
+// Only format unambiguous code: function calls with (), pin refs (D2, A0), explicit constants, hex
+const CODE_TOKEN_PATTERN = /\b(setup|loop|pinMode|digitalWrite|digitalRead|analogRead|analogWrite|delay|millis|micros|attachInterrupt|Serial\.\w+)\s*\([^)]*\)|\b(HIGH|LOW|OUTPUT|INPUT|INPUT_PULLUP|LED_BUILTIN)\b|\b[DA]\d{1,2}\b|\b0x[0-9A-Fa-f]+\b/g;
 
 function formatCodeTokens(text: string): ReactNode {
   const parts: ReactNode[] = [];
