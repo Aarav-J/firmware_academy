@@ -367,11 +367,18 @@ function AuthMenu({ user, loading, error, onError, completedLessons, totalLesson
     finally { setBusy(false); }
   }
   const progressPercent = totalLessons ? Math.round(completedLessons / totalLessons * 100) : 0;
-  const statusSummary = <summary className="academy-status-summary" aria-label={user ? `Signed in as ${name}` : 'Sign in'}>
-    <span className="academy-progress-chip"><span>{completedLessons}/{totalLessons}</span><span className="academy-mini-progress" aria-hidden="true"><span style={{ width: `${progressPercent}%` }} /></span></span>
-    <span className="academy-xp-pill" title="Local XP, cloud sync coming next">ϟ {xp.toLocaleString()} XP</span>
-    <span className="academy-avatar-shell">{avatar ? <img src={avatar} alt="" /> : <UserCircle size={26} />}</span>
-  </summary>;
+  const statusSummary = user ? (
+    <summary className="academy-status-summary" aria-label={`Signed in as ${name}`}>
+      <span className="academy-progress-chip"><span>{completedLessons}/{totalLessons}</span><span className="academy-mini-progress" aria-hidden="true"><span style={{ width: `${progressPercent}%` }} /></span></span>
+      <span className="academy-xp-pill" title="Local XP, cloud sync coming next">ϟ {xp.toLocaleString()} XP</span>
+      <span className="academy-avatar-shell">{avatar ? <img src={avatar} alt="" /> : <UserCircle size={26} />}</span>
+    </summary>
+  ) : (
+    <summary className="academy-status-summary academy-status-guest" aria-label="Sign in">
+      <span className="academy-signin-label">Sign in</span>
+      <UserCircle size={26} />
+    </summary>
+  );
   if (!supabaseConfigured) {
     return <details className="academy-auth-menu">{statusSummary}<div className="academy-auth-panel"><p>Sign-in is not configured on this instance. You can browse the course and open read-only lesson previews.</p></div></details>;
   }

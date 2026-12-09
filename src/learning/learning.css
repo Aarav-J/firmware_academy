@@ -17,6 +17,9 @@
 .academy-auth-menu > summary { min-height: 36px; display: inline-flex; align-items: center; gap: 12px; padding: 0; border: 0; border-radius: 999px; color: var(--muted); background: transparent; list-style: none; cursor: pointer; font-size: 12px; font-weight: 600; max-width: none; }
 .academy-auth-menu > summary::-webkit-details-marker { display: none; }
 .academy-auth-menu > summary:hover, .academy-auth-menu[open] > summary { color: var(--text); background: transparent; }
+.academy-status-guest { gap: 8px; padding: 6px 14px 6px 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+.academy-status-guest:hover { border-color: var(--border-strong); background: var(--surface-raised); }
+.academy-signin-label { font-size: 13px; font-weight: 500; color: var(--text); }
 .academy-auth-menu > summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .academy-auth-menu > summary img { width: 32px; height: 32px; border-radius: 999px; object-fit: cover; display: block; }
 .academy-progress-chip { display: inline-flex; align-items: center; gap: 10px; font-family: var(--code-font); font-size: 14px; color: var(--muted); }
