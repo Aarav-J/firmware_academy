@@ -143,7 +143,7 @@ export const SerialMonitor = memo(function SerialMonitor({ lines, onClear, onSer
         setPinned(atBottom);
         setScrollTop(element.scrollTop);
       }}>
-        {!lines.length ? <p className="serial-monitor-empty">Actual UART{port} output from your firmware appears here.<br />Build & run to start the board.</p> : <div className="serial-monitor-lines" data-virtualized={virtual}>
+        {!lines.length ? <p className="serial-monitor-empty">Actual UART{port} output from your firmware appears here.<br />Build & run to start the board.<br /><small>Tip: press Run to start the board.</small></p> : <div className="serial-monitor-lines" data-virtualized={virtual}>
           {virtual && <div aria-hidden="true" style={{ height: start * ROW_HEIGHT }} />}
           {lines.slice(start, end).map((line, index) => <div className="serial-monitor-line" key={start + index}>
             {timestamps && <span className="serial-monitor-timestamp" style={{ width: timestampWidth }}>{serialTimestamp(line.timeUs)} </span>}

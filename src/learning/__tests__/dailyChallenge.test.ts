@@ -334,7 +334,8 @@ describe('daily challenge interface', () => {
     const challenge = today();
     const start = vi.fn();
     const props = {
-      course: arduinoCourse, progress: initialProgress(arduinoCourse), xp: 0, completedLessons: 0,
+      // Daily cards belong to the returning-user dashboard, not first-run onboarding.
+      course: arduinoCourse, progress: initialProgress(arduinoCourse), xp: 10, completedLessons: 0,
       onContinueLesson: vi.fn(), onOpenCourse: vi.fn(), onOpenProject: vi.fn(), onNewProject: vi.fn(), displayName: 'Learner',
       dailyChallenge: { ...challenge, completed: false }, onStartChallenge: start,
     };

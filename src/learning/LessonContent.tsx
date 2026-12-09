@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { ArrowCounterClockwise, ArrowRight, CaretLeft, CaretRight, CheckCircle, Info, Lightbulb, Pause, Play, SkipForward, WarningCircle } from '@phosphor-icons/react';
 import type { Lesson, LessonStep } from './types';
+import { splitLongRead } from './readContent';
 import { CircuitExplorer } from './CircuitExplorer';
 import { HardwareDiagramView } from './hardware-diagrams';
 import { AnalogInputExplainer, BlockingDelayExplainer, DebounceExplainer, DutyCycleExplainer, EdgeEventExplainer, EepromPersistenceExplainer, HysteresisExplainer, I2cTransactionExplainer, InterruptHandlerExplainer, MillisTimingExplainer, PullUpInputExplainer, SerialTraceExplainer, SpiTransferExplainer, StateMachineExplainer, UartProtocolExplainer } from './explainers';
@@ -187,6 +188,7 @@ export function LessonContent({ lesson, step, answer, onAnswer }: { lesson: Less
   const hardware = 'hardware' in step ? step.hardware : undefined;
   const selection = step.kind === 'predict' ? step.options.find(option => option.id === answer) : undefined;
   const correct = step.kind === 'predict' && selection?.id === step.answerId;
+  const readingBreak = step.kind === 'read' ? splitLongRead(step.paragraphs) : null;
 
   return (
     <article className={`lc-content lc-content-${step.kind}`} aria-labelledby={titleId}>
@@ -199,7 +201,13 @@ export function LessonContent({ lesson, step, answer, onAnswer }: { lesson: Less
       </div>
       {hardware && mode === 'hardware' ? <div className="lc-hardware-panel"><p className="lc-hardware-summary">{hardware.summary}</p><HardwareDiagramView diagram={hardware.diagram} /></div> : <>
       {step.kind === 'read' && <>
-        <div className="lc-prose">{step.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>
+        <div className="lc-prose">
+          {(readingBreak?.before ?? step.paragraphs).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+          {readingBreak && <>
+            <div className="lc-reading-pause" role="separator" aria-label="Take a breath"><span>Take a breath</span></div>
+            {readingBreak.after.map((paragraph, index) => <p key={`after-${index}`}>{paragraph}</p>)}
+          </>}
+        </div>
         <aside className="lc-takeaway"><Lightbulb size={23} aria-hidden="true" /><div><h3>The key idea</h3><p>{step.takeaway}</p></div></aside>
       </>}
       {step.kind === 'explore' && <>

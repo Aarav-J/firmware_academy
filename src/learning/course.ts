@@ -1,4 +1,5 @@
 import type { Course, CourseUnit } from './types';
+import { auditReadSteps } from './readContent';
 import { whatIsEmbeddedUnit } from './units/what-is-embedded';
 import { circuitUnit } from './circuit-course';
 import { readInputsUnit } from './units/read-inputs';
@@ -290,3 +291,5 @@ void loop() {
     finalProjectUnit,
   ] satisfies CourseUnit[]).map(withUnitProject),
 };
+
+if (import.meta.env?.DEV) auditReadSteps(arduinoCourse);

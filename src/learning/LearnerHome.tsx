@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ArrowRight, Lightning, Plus } from '@phosphor-icons/react';
 import type { Course, LearningProgress, Lesson } from './types';
-import { stepKey } from './types';
-import { courseLessons, lessonComplete, resumeStep } from './progress';
+import { courseLessons, resumeStep } from './progress';
 import { listProjects, PROJECT_LIST_KEY, type SavedProject } from './projects';
 import { notifyLearningStorage, subscribeLearningStorage } from './syncStorage';
 import type { ProjectId } from '../workbench-contracts';
@@ -13,14 +12,14 @@ type Props = {
   progress: LearningProgress;
   xp: number;
   completedLessons: number;
-  onContinueLesson: (lesson: Lesson, stepId: string) => void;
+  onContinueLesson: (lesson: Lesson, stepId: string) => void | Promise<void>;
   onOpenCourse: () => void;
   onOpenProject: (id: string) => void;
   onNewProject: () => void;
   displayName: string | null;
   notice?: ReactNode;
   dailyChallenge?: { dateKey: string; title: string; premise: string; xp: number; completed: boolean };
-  onStartChallenge?: () => void;
+  onStartChallenge?: () => void | Promise<void>;
 };
 
 type Track = { id: string; label: string; env: string; blurb: string; available: boolean };
@@ -48,11 +47,44 @@ function formatRelative(ts: number) {
   return new Date(ts).toLocaleDateString();
 }
 
+function RouteButton({ className, onNavigate, children }: { className: string; onNavigate?: () => void | Promise<void>; children: ReactNode }) {
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const settled = () => setPending(false);
+    window.addEventListener('hashchange', settled);
+    return () => window.removeEventListener('hashchange', settled);
+  }, []);
+
+  async function navigate() {
+    if (pending || !onNavigate) return;
+    setPending(true);
+    setFailed(false);
+    try {
+      const navigation = onNavigate();
+      // Hash routes settle on hashchange/unmount; asynchronous routes can settle explicitly.
+      if (navigation) { await navigation; setPending(false); }
+    } catch {
+      setPending(false);
+      setFailed(true);
+    }
+  }
+
+  return <>
+    <button className={className} aria-busy={pending} disabled={pending || !onNavigate} onClick={() => void navigate()}>{children}</button>
+    {failed && <small role="alert">Couldn’t open this page. Try again.</small>}
+  </>;
+}
+
 export function LearnerHome({ course, progress, xp, completedLessons, onContinueLesson, onOpenCourse, onOpenProject, onNewProject, displayName, notice, dailyChallenge, onStartChallenge }: Props) {
   const [projects, setProjects] = useState<SavedProject[]>(listProjects);
+  const [streak, setStreak] = useState(loadStreak);
   useEffect(() => {
     setProjects(listProjects());
-    return subscribeLearningStorage(key => { if (key === PROJECT_LIST_KEY) setProjects(listProjects()); });
+    return subscribeLearningStorage(key => {
+      if (key === PROJECT_LIST_KEY) setProjects(listProjects());
+      if (key === STREAK_KEY) setStreak(loadStreak());
+    });
   }, []);
 
   const lessons = courseLessons(course);
@@ -70,32 +102,34 @@ export function LearnerHome({ course, progress, xp, completedLessons, onContinue
   const ringCircumference = 2 * Math.PI * 24;
   const ringOffset = ringCircumference - (ringCircumference * Math.min(current, total)) / total;
 
-  const projectsByEnv = new Map<ProjectId, SavedProject[]>();
-  for (const project of projects) {
-    const bucket = projectsByEnv.get(project.profileId) ?? [];
-    bucket.push(project);
-    projectsByEnv.set(project.profileId, bucket);
-  }
+  const firstLesson = lessons[0];
+  const isFirstRun = completedLessons === 0 && progress.completedSteps.length === 0 && projects.length === 0 && streak.count === 0 && xp === 0 && !dailyChallenge?.completed;
 
   return (
     <main id="academy-content" className="learner-home" tabIndex={-1}>
       <div className="lh-hello">
         <div>
-          <div className="lh-eyebrow"><span className="lh-eyebrow-dot" aria-hidden="true" />Welcome back</div>
+          <div className="lh-eyebrow"><span className="lh-eyebrow-dot" aria-hidden="true" />{isFirstRun ? 'Welcome' : 'Welcome back'}</div>
           <h1>{displayName || 'Learner'}</h1>
         </div>
         <p>{completedLessons} of {lessons.length} lessons complete</p>
       </div>
 
       {notice}
-      <div className="lh-grid">
+      {isFirstRun && firstLesson ? <article className="lh-continue" aria-label="Start with Unit 1 — Make it blink">
+        <div className="lh-continue-info">
+          <h2>Start with Unit 1 — Make it blink</h2>
+          <small>Meet the board and run your first lesson. No hardware needed.</small>
+        </div>
+        <RouteButton className="lh-cta" onNavigate={() => onContinueLesson(firstLesson, firstLesson.steps[0].id)}>Start <ArrowRight size={16} weight="bold" aria-hidden="true" /></RouteButton>
+      </article> : <div className="lh-grid">
         <section className="lh-main">
           <article className="lh-continue" aria-label="Continue where you left off">
             <div className="lh-continue-info">
               <h2>{currentLesson?.title ?? 'Start learning'} <span>· {stepLabel}</span></h2>
               <small>{unitIndex >= 0 ? `Unit ${unitIndex + 1} · Lesson ${lessonIndex + 1}` : 'Arduino fundamentals'} · step {stepIndex + 1} of {currentLesson?.steps.length ?? 0}</small>
             </div>
-            <button className="lh-cta" onClick={() => currentLesson && onContinueLesson(currentLesson, currentStepId)}>Continue <ArrowRight size={16} weight="bold" /></button>
+            <RouteButton className="lh-cta" onNavigate={currentLesson ? () => onContinueLesson(currentLesson, currentStepId) : undefined}>Continue <ArrowRight size={16} weight="bold" aria-hidden="true" /></RouteButton>
           </article>
 
           <section className="lh-section" aria-label="Your courses">
@@ -114,7 +148,7 @@ export function LearnerHome({ course, progress, xp, completedLessons, onContinue
                     </div>
                     <div className="lh-course-side">
                       <span className="lh-course-pct">{track.available ? `${pct}%` : '—'}</span>
-                      <button className="lh-course-btn" disabled={!track.available} onClick={() => track.available && currentLesson && onContinueLesson(currentLesson, currentStepId)}>{track.available ? (started ? 'Continue' : 'Start') : 'Soon'}</button>
+                      <RouteButton className="lh-course-btn" onNavigate={track.available && currentLesson ? () => onContinueLesson(currentLesson, currentStepId) : undefined}>{track.available ? (started ? 'Continue' : 'Start') : 'Soon'}</RouteButton>
                     </div>
                     <div className="lh-course-bar"><span style={{ width: `${pct}%` }} /></div>
                   </article>
@@ -126,12 +160,10 @@ export function LearnerHome({ course, progress, xp, completedLessons, onContinue
           <section className="lh-section" aria-label="Your projects">
             <header><h3>Projects</h3><button className="lh-link" onClick={onNewProject}>All projects <ArrowRight size={13} weight="bold" /></button></header>
             {projects.length === 0 ? (
-              <div className="lh-projects">
-                <article className="lh-project is-new" onClick={onNewProject} role="button" tabIndex={0} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onNewProject(); } }}>
-                  <strong><Plus size={14} weight="bold" /> New project</strong>
-                  <span>Pick a target, name it, start.</span>
-                </article>
-              </div>
+              <button className="lh-project is-new lh-project-empty" onClick={onNewProject}>
+                <strong><Plus size={14} weight="bold" aria-hidden="true" />Create your first project</strong>
+                <span>Pick a board and make a workspace of your own.</span>
+              </button>
             ) : (
               <div className="lh-projects">
                 {projects.slice(0, 2).map(project => (
@@ -156,7 +188,7 @@ export function LearnerHome({ course, progress, xp, completedLessons, onContinue
             <div className="lh-daily-name">{dailyChallenge?.title ?? 'Daily challenge'}</div>
             <small>{dailyChallenge?.premise.split(/(?<=[.!?])\s/)[0]}</small>
             <p role={dailyChallenge?.completed ? 'status' : undefined}>{dailyChallenge?.completed ? `Completed · +${dailyChallenge.xp} XP` : `+${dailyChallenge?.xp ?? 0} XP · Arduino Uno`}</p>
-            <button className="lh-cta" onClick={onStartChallenge}>{dailyChallenge?.completed ? 'Practice again' : 'Start challenge'}<ArrowRight size={16} weight="bold" /></button>
+            <RouteButton className="lh-cta" onNavigate={onStartChallenge}>{dailyChallenge?.completed ? 'Practice again' : 'Start challenge'}<ArrowRight size={16} weight="bold" aria-hidden="true" /></RouteButton>
           </div>
 
           <div className="lh-side-card lh-level">
@@ -175,7 +207,7 @@ export function LearnerHome({ course, progress, xp, completedLessons, onContinue
 
           <StreakCard progress={progress} />
         </aside>
-      </div>
+      </div>}
     </main>
   );
 }
