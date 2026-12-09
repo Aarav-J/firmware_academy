@@ -296,13 +296,16 @@
 .lc-state-diagram { display: flex; gap: 14px; }
 .lc-state-node { flex: 1; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); text-align: center; font-weight: 700; font-size: 14px; color: var(--muted); background: linear-gradient(145deg, var(--surface), var(--surface-sunken)); transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, box-shadow 150ms ease; }
 .lc-state-node.lc-state-current { border-color: var(--accent); background: linear-gradient(145deg, var(--accent-soft), color-mix(in oklch, var(--accent) 16%, var(--surface))); color: var(--accent); transform: translateY(-2px);  }
+.lc-pwm-stage { display: flex; align-items: center; gap: 24px; }
+.lc-pwm-led { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.lc-pwm-waveform { flex: 1; min-width: 0; }
 .lc-pwm-wave { width: 100%; height: 54px; }
-.lc-pwm-high { fill: var(--lime);  }
+.lc-pwm-high { fill: var(--lime); }
 .lc-pwm-axis { stroke: var(--border); stroke-width: 1; }
-.lc-pwm-brightness { margin-top: 16px; }
-.lc-pwm-brightness > span { font-size: 12px; font-weight: 500; color: var(--muted); }
-.lc-pwm-brightness-track { margin-top: 8px; height: 16px; border-radius: 8px; background: var(--surface-sunken); overflow: hidden; border: 1px solid var(--border); }
-.lc-pwm-brightness-track > div { height: 100%; background: linear-gradient(90deg, color-mix(in oklch, var(--lime) 35%, var(--surface)), var(--lime));  transition: width 100ms ease-out; }
+.lc-pwm-label { margin-top: 8px; font-size: 12px; color: var(--muted); text-align: center; }
+.lc-hysteresis-led { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
+.lc-hysteresis-led span { font-size: 14px; color: var(--muted); }
+.lc-hysteresis-led strong { color: var(--text); }
 .lc-uart-frame { display: flex; gap: 4px; flex-wrap: wrap; }
 .lc-uart-bit { min-width: 36px; padding: 10px 6px; border: 1px solid var(--border); border-radius: 5px; text-align: center; font: 11px/1 var(--code-font); font-weight: 600; color: var(--muted); background: var(--surface); transition: background-color 100ms ease, border-color 100ms ease; }
 .lc-uart-bit.lc-uart-high { background: var(--accent-soft); }

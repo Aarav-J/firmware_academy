@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import '../components/LogicAnalyzer.css';
 import { ArrowClockwise, ArrowCounterClockwise, CaretLeft, CaretRight, Pause, Play } from '@phosphor-icons/react';
+import { ButtonSymbol, LedSymbol, BrightnessBar } from './hardware-symbols';
 
 function Led({ on, label }: { on: boolean; label: string }) {
   return <div className="lc-led-output"><span className={`lc-led${on ? ' lc-led-on' : ''}`} aria-hidden="true" /><span>{label}: <strong>{on ? 'ON' : 'OFF'}</strong></span></div>;
@@ -98,12 +99,15 @@ export function EdgeEventExplainer() {
           <strong>{isNewPress ? 'New press detected.' : current === 0 ? 'Button is still held.' : previous === 0 ? 'Button released.' : 'Button is released.'}</strong>{' '}
           {isNewPress ? 'HIGH changed to LOW. Count one press.' : current === 0 ? 'LOW stayed LOW. Holding the button does not count as another press.' : previous === 0 ? 'LOW changed to HIGH. A release does not count as a press.' : 'HIGH stayed HIGH. No press to count.'}
         </p>
-        <dl className="lc-edge-variables" aria-label="Live variables">
-          <div><dt>Previous reading</dt><dd>{previous ? 'HIGH' : 'LOW'}</dd></div>
-          <div><dt>Current reading</dt><dd>{current ? 'HIGH' : 'LOW'}</dd></div>
-          <div className={isNewPress ? 'is-event' : undefined}><dt>New press?</dt><dd>{isNewPress ? 'Yes' : 'No'}</dd></div>
-          <div><dt>Press count</dt><dd>{pressesSoFar}</dd></div>
-        </dl>
+        <div className="lc-edge-state">
+          <ButtonSymbol pressed={current === 0} size={56} />
+          <dl className="lc-edge-variables" aria-label="Live variables">
+            <div><dt>Previous reading</dt><dd>{previous ? 'HIGH' : 'LOW'}</dd></div>
+            <div><dt>Current reading</dt><dd>{current ? 'HIGH' : 'LOW'}</dd></div>
+            <div className={isNewPress ? 'is-event' : undefined}><dt>New press?</dt><dd>{isNewPress ? 'Yes' : 'No'}</dd></div>
+            <div><dt>Press count</dt><dd>{pressesSoFar}</dd></div>
+          </dl>
+        </div>
       </section>
       <div className="lc-transport-row">
         <p className="lc-narration">Step {index + 1} of {length}</p>
@@ -252,14 +256,21 @@ export function StateMachineExplainer() {
 export function DutyCycleExplainer() {
   const [duty, setDuty] = useState(50);
   const id = useId();
+  const brightness = duty / 100;
   return (
     <div className="lc-explainer">
-      <div className="lc-diagram-stage">
-        <svg viewBox="0 0 300 50" className="lc-pwm-wave" role="img" aria-label={`A fast square wave at ${duty}% duty cycle`}>
-          {[0, 1, 2, 3].map(cycle => <rect key={cycle} x={cycle * 75} y="8" width={75 * duty / 100} height="12" className="lc-pwm-high" />)}
-          <line x1="0" y1="34" x2="300" y2="34" className="lc-pwm-axis" />
-        </svg>
-        <div className="lc-pwm-brightness"><span>Apparent brightness</span><div className="lc-pwm-brightness-track"><div style={{ width: `${duty}%` }} /></div></div>
+      <div className="lc-diagram-stage lc-pwm-stage">
+        <div className="lc-pwm-led">
+          <LedSymbol on={duty > 0} color={`rgba(239, 68, 68, ${0.3 + brightness * 0.7})`} size={56} />
+          <BrightnessBar value={brightness} height={72} />
+        </div>
+        <div className="lc-pwm-waveform">
+          <svg viewBox="0 0 300 50" className="lc-pwm-wave" role="img" aria-label={`A fast square wave at ${duty}% duty cycle`}>
+            {[0, 1, 2, 3].map(cycle => <rect key={cycle} x={cycle * 75} y="8" width={75 * duty / 100} height="12" className="lc-pwm-high" />)}
+            <line x1="0" y1="34" x2="300" y2="34" className="lc-pwm-axis" />
+          </svg>
+          <p className="lc-pwm-label">{duty}% of each cycle is HIGH</p>
+        </div>
       </div>
       <div className="lc-range-control">
         <label htmlFor={id}>Duty cycle <output htmlFor={id}>{duty}%</output></label>
@@ -306,7 +317,7 @@ export function HysteresisExplainer() {
   return (
     <div className="lc-explainer">
       <div className="lc-diagram-stage">
-        <Led on={indicatorOn} label="Indicator" />
+        <div className="lc-hysteresis-led"><LedSymbol on={indicatorOn} size={48} /><span>Indicator: <strong>{indicatorOn ? 'ON' : 'OFF'}</strong></span></div>
         <p className="lc-narration" role="status">{withHysteresis ? `Turns ON at ${highThreshold} V, turns OFF at ${lowThreshold} V — a noisy reading near the middle does not flip it back and forth.` : `Turns ON above ${single} V, OFF below it. A noisy reading hovering right at ${single} V would chatter on and off rapidly.`}</p>
       </div>
       <div className="lc-range-control">
