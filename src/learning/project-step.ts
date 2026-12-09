@@ -9,6 +9,7 @@ export function asExerciseStep(step: ExerciseStep | ProjectStep): ExerciseStep {
     title: step.title,
     paragraphs: [step.description],
     starterCode: step.starterCode,
+    variants: step.variants,
     hardware: step.hardware,
     goals: step.goals,
     hints: [],

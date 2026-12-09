@@ -95,6 +95,27 @@ void loop() {
   // Nothing needs to repeat for a steady output.
 }
 `,
+              variants: {
+                challenge: {
+                  starterCode: `void setup() {
+  // Turn on the built-in LED and keep it on.
+}
+
+void loop() {
+}
+`,
+                  hints: ['Configure LED_BUILTIN as OUTPUT before writing HIGH. A digital output holds its level without repeated writes.'],
+                },
+                unassisted: {
+                  starterCode: `void setup() {
+}
+
+void loop() {
+}
+`,
+                  hints: [],
+                },
+              },
               realHardware: builtInLedGuide,
               goals: [
                 { id: 'build', label: 'Build the sketch successfully', rule: 'build' },

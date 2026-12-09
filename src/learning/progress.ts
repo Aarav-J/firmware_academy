@@ -1,5 +1,6 @@
 import type { Course, LearningProgress, Lesson } from './types';
 import { stepKey } from './types';
+import { availableVariants, hintKey } from './difficulty-variants';
 import { decodeCircuitDraft } from './circuit-model';
 import type { CircuitDraft } from './circuit-types';
 
@@ -13,7 +14,7 @@ export function courseLessons(course: Course): Lesson[] {
 
 export function initialProgress(course: Course): NormalizedProgress {
   const lesson = courseLessons(course)[0];
-  return { version: 1, lessonId: lesson.id, stepId: lesson.steps[0].id, completedSteps: [], drafts: {}, predictions: {}, circuits: {} };
+  return { version: 1, lessonId: lesson.id, stepId: lesson.steps[0].id, completedSteps: [], drafts: {}, predictions: {}, variantChoices: {}, hintsRevealed: {}, circuits: {} };
 }
 
 function stringRecord(value: unknown): Record<string, string> {
@@ -35,6 +36,19 @@ export function decodeProgress(course: Course, raw: string | null): NormalizedPr
     const drafts = stringRecord(saved.drafts);
     const predictions = stringRecord(saved.predictions);
     const exerciseKeys = new Set(lessons.flatMap(item => item.steps.filter(part => (part.kind === 'exercise' || part.kind === 'project')).map(part => stepKey(item.id, part.id))));
+    const choices = stringRecord(saved.variantChoices);
+    const revealed = saved.hintsRevealed && typeof saved.hintsRevealed === 'object' && !Array.isArray(saved.hintsRevealed) ? saved.hintsRevealed : {};
+    const variantChoices: LearningProgress['variantChoices'] = {};
+    const hintsRevealed: LearningProgress['hintsRevealed'] = {};
+    for (const item of lessons) for (const part of item.steps) {
+      if (part.kind !== 'exercise' && part.kind !== 'project') continue;
+      const key = stepKey(item.id, part.id);
+      for (const variant of availableVariants(part)) {
+        if (choices[key] === variant) variantChoices[key] = variant;
+        const id = hintKey(key, variant);
+        if (Object.hasOwn(revealed, id) && revealed[id] === true) hintsRevealed[id] = true;
+      }
+    }
     const validPredictions = lessons.flatMap(item => item.steps.flatMap(part => {
       if (part.kind !== 'predict') return [];
       const key = stepKey(item.id, part.id);
@@ -57,6 +71,7 @@ export function decodeProgress(course: Course, raw: string | null): NormalizedPr
         drafts: stringRecord(clocks.drafts),
         predictions: stringRecord(clocks.predictions),
         circuits: stringRecord(clocks.circuits),
+        variantChoices: stringRecord(clocks.variantChoices),
       } } : {}),
       version: 1,
       lessonId: lesson.id,
@@ -64,6 +79,8 @@ export function decodeProgress(course: Course, raw: string | null): NormalizedPr
       completedSteps: Array.isArray(saved.completedSteps) ? [...new Set(saved.completedSteps.filter((key): key is string => typeof key === 'string' && validSteps.has(key)))] : [],
       drafts: Object.fromEntries(Object.entries(drafts).filter(([key]) => exerciseKeys.has(key))),
       predictions: Object.fromEntries(validPredictions),
+      variantChoices,
+      hintsRevealed,
       circuits,
     };
   } catch {

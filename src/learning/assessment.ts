@@ -2,6 +2,7 @@ import { pinTransitions, measurePin } from '../trace';
 import { inspectCircuit } from './circuit-model';
 import type { ExerciseStep, ProjectStep, GoalResult, WorkbenchObservation } from './types';
 import { asExerciseStep } from './project-step';
+import { delayedLowReason, inputResponseReason, serialCommandReason, serialEvidenceReason, stateSequenceReason, steadyHighReason, timedBlinkReason } from './assessment-reasons';
 
 const TIMING_TOLERANCE = 0.05;
 const near = (actual: number, expected: number) => Math.abs(actual - expected) <= expected * TIMING_TOLERANCE;
@@ -64,7 +65,7 @@ export function assessExercise(input: ExerciseStep | ProjectStep, observation: W
     if (goal.rule === 'steady-high') {
       const last = edges.at(-1);
       const passed = observation.pins[pin] === 1 && last?.level === 1 && observation.timeUs - last.timeUs >= 1_000_000;
-      return { id: goal.id, passed, detail: passed ? `${label} has remained HIGH for at least 1 simulated second.` : `${label} needs to remain HIGH for at least 1 simulated second. Watch the board, then check again.` };
+      return { id: goal.id, passed, detail: passed ? `${label} has remained HIGH for at least 1 simulated second.` : steadyHighReason(pin, edges, observation.pins[pin], observation.timeUs) };
     }
 
     if (goal.rule === 'delayed-low') {
@@ -73,7 +74,7 @@ export function assessExercise(input: ExerciseStep | ProjectStep, observation: W
       const rise = rises[0];
       const fall = rise ? startup.find(edge => edge.level === 0 && edge.timeUs > rise.timeUs) : undefined;
       const passed = rises.length === 1 && !!rise && rise.timeUs < 100_000 && !!fall && near(fall.timeUs - rise.timeUs, 1_000_000) && observation.pins[pin] === 0 && observation.timeUs - fall.timeUs >= 1_000_000;
-      return { id: goal.id, passed, detail: passed ? 'Observed one startup HIGH, a fall after 1 second, and at least 1 second remaining LOW.' : 'Expect one startup HIGH, LOW after 1000 ms (±5%), then at least 1 second with no further flash. Check after 2 simulated seconds.' };
+      return { id: goal.id, passed, detail: passed ? 'Observed one startup HIGH, a fall after 1 second, and at least 1 second remaining LOW.' : delayedLowReason(pin, startup, observation.pins[pin], observation.timeUs) };
     }
 
     if (goal.rule === 'timed-blink') {
@@ -84,7 +85,7 @@ export function assessExercise(input: ExerciseStep | ProjectStep, observation: W
       const currentDuration = latest ? observation.timeUs - latest.timeUs : Infinity;
       const stillToggling = !!latest && observation.pins[pin] === latest.level && currentDuration >= 0 && currentDuration <= (latest.level === 1 ? highUs : lowUs) * (1 + TIMING_TOLERANCE);
       const passed = stillToggling && cycles.length >= 4 && cycles.every(interval => near(interval.duration, interval.level === 1 ? highUs : lowUs));
-      return { id: goal.id, passed, detail: passed ? `Observed at least two ${label} cycles with ${highUs / 1000} ms HIGH and ${lowUs / 1000} ms LOW (±5%).` : `Run for at least ${(highUs + lowUs) * 2 / 1_000_000} simulated seconds. ${label} must repeat ${highUs / 1000} ms HIGH and ${lowUs / 1000} ms LOW (±5%).` };
+      return { id: goal.id, passed, detail: passed ? `Observed at least two ${label} cycles with ${highUs / 1000} ms HIGH and ${lowUs / 1000} ms LOW (±5%).` : timedBlinkReason(pin, edges, observation.timeUs, highUs, lowUs) };
     }
 
     // --- Unit: Read inputs -------------------------------------------------
@@ -93,20 +94,20 @@ export function assessExercise(input: ExerciseStep | ProjectStep, observation: W
       const settleUs = 30_000;
       const matched = source.filter(edge => edges.some(output => output.level === 1 - edge.level && output.timeUs >= edge.timeUs && output.timeUs - edge.timeUs <= settleUs));
       const passed = source.length >= 3 && matched.length === source.length;
-      return { id: goal.id, passed, detail: passed ? `${label} lit while D2 is pressed and turned off within 30 ms of every release.` : `${label} must light while D2 is pressed (D2 reads LOW) and turn off within about 30 ms of release. Press the button a few times, then check again.` };
+      return { id: goal.id, passed, detail: passed ? `${label} lit while D2 is pressed and turned off within 30 ms of every release.` : inputResponseReason(pin, source, edges, settleUs, 3, true) };
     }
 
     if (goal.rule === 'toggles-per-press') {
       const pressEdges = debouncedPressCount(observation.trace, 2);
       const passed = pressEdges >= 3 && edges.length === pressEdges;
-      return { id: goal.id, passed, detail: passed ? `${label} toggled exactly once per debounced press (${pressEdges} presses, ${edges.length} toggles).` : `${label} should toggle exactly once per press, not once per press and release. Observed ${pressEdges} presses and ${edges.length} ${label} toggles.` };
+      return { id: goal.id, passed, detail: passed ? `${label} toggled exactly once per debounced press (${pressEdges} presses, ${edges.length} toggles).` : `${label} should toggle exactly once per press, not once per press and release. Observed ${pressEdges} presses and ${edges.length} ${label} toggles; need at least 3 presses.` };
     }
 
     if (goal.rule === 'debounced-count') {
       const expected = debouncedPressCount(observation.trace, 2);
       const reported = lastNumber(text);
       const passed = expected >= 2 && reported === expected;
-      return { id: goal.id, passed, detail: passed ? `Reported count (${reported}) matches the debounced press count (${expected}).` : `Reported count ${reported ?? 'is missing'}; the debounced press count from the actual D2 trace is ${expected}. A bouncing switch produces extra raw edges within about 50 ms of the real transition.` };
+      return { id: goal.id, passed, detail: passed ? `Reported count (${reported}) matches the debounced press count (${expected}).` : `Reported count ${reported ?? 'is missing'}; the debounced press count from the actual D2 trace is ${expected}. Need at least 2 debounced presses. A bouncing switch produces extra raw edges within about 50 ms of the real transition.` };
     }
 
     // --- Unit: Observe and debug --------------------------------------------
@@ -114,7 +115,7 @@ export function assessExercise(input: ExerciseStep | ProjectStep, observation: W
       const expected = debouncedPressCount(observation.trace, 2);
       const reportedCount = (text.match(/press/gi) ?? []).length;
       const passed = expected >= 2 && reportedCount === expected;
-      return { id: goal.id, passed, detail: passed ? `Logged ${reportedCount} press events, matching the ${expected} debounced presses observed.` : `Logged ${reportedCount} press events; the debounced press count is ${expected}. Log one event per accepted press, not per raw edge.` };
+      return { id: goal.id, passed, detail: passed ? `Logged ${reportedCount} press events, matching the ${expected} debounced presses observed.` : `Logged ${reportedCount} press events; the debounced press count is ${expected}. Need at least 2 presses. Log one event per accepted press, not per raw edge.` };
     }
 
     // --- Unit: Make it responsive --------------------------------------------
@@ -123,7 +124,7 @@ export function assessExercise(input: ExerciseStep | ProjectStep, observation: W
       const pressEdges = presses(observation.trace, 2);
       const responded = pressEdges.filter(press => edges.some(output => output.timeUs >= press.timeUs && output.timeUs - press.timeUs <= responseWindowUs));
       const passed = pressEdges.length >= 2 && responded.length === pressEdges.length;
-      return { id: goal.id, passed, detail: passed ? `${label} responded to all ${pressEdges.length} presses within ${responseWindowUs / 1000} ms, even while other work was pending.` : `${label} must respond to a press within ${responseWindowUs / 1000} ms. A blocking delay() elsewhere in loop() can make a response arrive late or not at all.` };
+      return { id: goal.id, passed, detail: passed ? `${label} responded to all ${pressEdges.length} presses within ${responseWindowUs / 1000} ms, even while other work was pending.` : inputResponseReason(pin, pressEdges, edges, responseWindowUs, 2) };
     }
 
     if (goal.rule === 'state-sequence') {
@@ -135,7 +136,7 @@ export function assessExercise(input: ExerciseStep | ProjectStep, observation: W
       }
       const validWindows = windows.filter(window => near(window.end - window.start, activeUs));
       const passed = validWindows.length >= 2 && windows.every(window => near(window.end - window.start, activeUs));
-      return { id: goal.id, passed, detail: passed ? `Observed ${validWindows.length} complete ${activeMs} ms active windows (±5%), including a press that occurred mid-window being ignored.` : `${label} should go HIGH for exactly ${activeMs} ms per accepted press and ignore presses while already active. Found ${windows.length} window(s); durations must stay within ±5% of ${activeMs} ms.` };
+      return { id: goal.id, passed, detail: passed ? `Observed ${validWindows.length} complete ${activeMs} ms active windows (±5%), including a press that occurred mid-window being ignored.` : stateSequenceReason(pin, windows.map(window => window.end - window.start), activeUs) };
     }
 
     // --- Unit: Control outputs with PWM --------------------------------------
@@ -143,7 +144,7 @@ export function assessExercise(input: ExerciseStep | ProjectStep, observation: W
       const expectedDuty = highUs / 1000;
       const measured = measurePin(observation.trace, pin);
       const passed = !!measured && near(measured.duty, expectedDuty);
-      return { id: goal.id, passed, detail: passed ? `Measured ${measured!.duty.toFixed(1)}% duty cycle on ${label}, matching the requested ${expectedDuty}% (±5%).` : `${label}'s measured duty cycle is ${measured ? `${measured.duty.toFixed(1)}%` : 'not measurable yet — let it run longer'}; it should be ${expectedDuty}% (±5%).` };
+      return { id: goal.id, passed, detail: passed ? `Measured ${measured!.duty.toFixed(1)}% duty cycle on ${label}, matching the requested ${expectedDuty}% (±5%).` : `${label}'s measured duty cycle is ${measured ? `${measured.duty.toFixed(1)}%` : `not measurable: ${edges.filter(edge => edge.level === 1).length} HIGH edge(s) captured; need at least 2`}; it should be ${expectedDuty}% (±5%).` };
     }
 
     if (goal.rule === 'duty-tracks-input') {
@@ -152,7 +153,7 @@ export function assessExercise(input: ExerciseStep | ProjectStep, observation: W
       const analogMax = step.analogInput?.max ?? 5;
       const expectedDuty = Math.max(0, Math.min(100, voltage / analogMax * 100));
       const passed = !!measured && Math.abs(measured.duty - expectedDuty) <= 8;
-      return { id: goal.id, passed, detail: passed ? `Measured ${measured!.duty.toFixed(1)}% duty cycle for an analog input of ${voltage.toFixed(2)} V, within 8 points of the expected ${expectedDuty.toFixed(1)}%.` : `${label}'s duty cycle (${measured ? `${measured.duty.toFixed(1)}%` : 'not measurable yet'}) should track the analog input. At ${voltage.toFixed(2)} V the expected duty cycle is about ${expectedDuty.toFixed(1)}%.` };
+      return { id: goal.id, passed, detail: passed ? `Measured ${measured!.duty.toFixed(1)}% duty cycle for an analog input of ${voltage.toFixed(2)} V, within 8 points of the expected ${expectedDuty.toFixed(1)}%.` : `${label}'s duty cycle (${measured ? `${measured.duty.toFixed(1)}%` : `not measurable: ${edges.filter(edge => edge.level === 1).length} HIGH edge(s) captured; need at least 2`}) should track the analog input. At ${voltage.toFixed(2)} V the expected duty cycle is about ${expectedDuty.toFixed(1)}%.` };
     }
 
     // --- Unit: Read analog signals --------------------------------------------
@@ -186,7 +187,7 @@ export function assessExercise(input: ExerciseStep | ProjectStep, observation: W
       const expected = presses(observation.trace, 2).length;
       const reported = lastNumber(text);
       const passed = expected >= 3 && reported === expected;
-      return { id: goal.id, passed, detail: passed ? `Reported count (${reported}) matches ${expected} real interrupt-triggering edges.` : `Reported ${reported ?? 'no count'}; ${expected} real falling edges occurred on D2. Count every edge the interrupt handler observes, including ones the main loop never sees.` };
+      return { id: goal.id, passed, detail: passed ? `Reported count (${reported}) matches ${expected} real interrupt-triggering edges.` : `Reported ${reported ?? 'no count'}; ${expected} real falling edges occurred on D2. Need at least 3 falling edges. Count every edge the interrupt handler observes, including ones the main loop never sees.` };
     }
 
     // --- Unit: Talk to another device --------------------------------------------
@@ -195,31 +196,31 @@ export function assessExercise(input: ExerciseStep | ProjectStep, observation: W
       const expectedLow = observation.lastSerialCommand === '0';
       const indicatorHigh = observation.pins[pin] === 1;
       const passed = !!observation.lastSerialCommand && (expectedHigh ? indicatorHigh : expectedLow ? !indicatorHigh : false);
-      return { id: goal.id, passed, detail: passed ? `${label} correctly reflects the last command received over Serial ('${observation.lastSerialCommand}').` : `${label} should reflect the command your sketch parsed from incoming Serial data: '1' means HIGH, '0' means LOW. Send a command and check again.` };
+      return { id: goal.id, passed, detail: passed ? `${label} correctly reflects the last command received over Serial ('${observation.lastSerialCommand}').` : serialCommandReason(pin, observation.lastSerialCommand, observation.pins[pin]) };
     }
 
     if (goal.rule === 'i2c-identifies-device') {
       const passed = hasHexValue(text, '5A');
-      return { id: goal.id, passed, detail: passed ? 'Serial output reports the identification register value 0x5A read from the supported device.' : 'Serial output does not yet show the identification register (0x5A) read from the supported device address.' };
+      return { id: goal.id, passed, detail: passed ? 'Serial output reports the identification register value 0x5A read from the supported device.' : serialEvidenceReason('I2C', text, '5A') };
     }
 
     if (goal.rule === 'i2c-handles-failure') {
       const reportsFailure = /\berr\w*\b|\bfail\w*\b|\bnack\b/i.test(text);
       const reportsLastGood = hasHexValue(text, '5A') || hasHexValue(text, 'A4');
       const passed = reportsFailure && reportsLastGood;
-      return { id: goal.id, passed, detail: passed ? 'Serial output reports the communication failure for the unsupported address and still shows the last valid reading.' : 'Address both the supported and an unsupported device. Report the failure explicitly and keep showing the last successful reading, not a blank or crashed state.' };
+      return { id: goal.id, passed, detail: passed ? 'Serial output reports the communication failure for the unsupported address and still shows the last valid reading.' : serialEvidenceReason('I2C', text, '5A or 0xA4', reportsFailure, reportsLastGood) };
     }
 
     if (goal.rule === 'spi-identifies-device') {
       const passed = hasHexValue(text, '71');
-      return { id: goal.id, passed, detail: passed ? 'Serial output reports the identification register value 0x71 read over SPI.' : 'Serial output does not yet show the identification register (0x71) read over SPI.' };
+      return { id: goal.id, passed, detail: passed ? 'Serial output reports the identification register value 0x71 read over SPI.' : serialEvidenceReason('SPI', text, '71') };
     }
 
     if (goal.rule === 'spi-handles-failure') {
       const reportsFailure = /\berr\w*\b|\bfail\w*\b/i.test(text);
       const reportsLastGood = hasHexValue(text, '71');
       const passed = reportsFailure && reportsLastGood;
-      return { id: goal.id, passed, detail: passed ? 'Serial output reports the deselected-bus failure and still shows the last valid chip ID.' : 'Read the device both selected and deselected. Report the deselected failure explicitly and keep showing the last successful reading, not a blank or crashed state.' };
+      return { id: goal.id, passed, detail: passed ? 'Serial output reports the deselected-bus failure and still shows the last valid chip ID.' : serialEvidenceReason('SPI', text, '71', reportsFailure, reportsLastGood) };
     }
 
     // --- Unit: Store data across resets --------------------------------------------
@@ -231,7 +232,7 @@ export function assessExercise(input: ExerciseStep | ProjectStep, observation: W
 
     if (goal.rule === 'eeprom-persists-value') {
       const passed = observation.eeprom !== undefined && observation.eeprom !== 0xff;
-      return { id: goal.id, passed, detail: passed ? `EEPROM address 0 really holds ${observation.eeprom} — not the erased value. It will still be there after a reset.` : 'EEPROM address 0 still reads 0xFF (erased). Call EEPROM.write() or EEPROM.update() with a real value.' };
+      return { id: goal.id, passed, detail: passed ? `EEPROM address 0 really holds ${observation.eeprom} — not the erased value. It will still be there after a reset.` : observation.eeprom === undefined ? 'No EEPROM byte observation is available at address 0. Run the sketch and check again.' : 'EEPROM address 0 still reads 0xFF (erased). Call EEPROM.write() or EEPROM.update() with a real value.' };
     }
 
     return { id: goal.id, passed: false, detail: `Unknown goal rule: ${goal.rule}.` };
