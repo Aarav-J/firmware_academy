@@ -66,6 +66,9 @@
 .lc-prose p { margin: 0 0 24px; }
 .lc-content-read { max-width: 720px; }
 .lc-content-read .lc-prose p { margin-bottom: 28px; line-height: 1.88; }
+.lc-reading-pause { display: flex; align-items: center; gap: 12px; margin-block: 32px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.lc-reading-pause::before, .lc-reading-pause::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.lc-reading-pause span { flex-shrink: 0; }
 
 .lc-content-explore { container-type: inline-size; }
 .lc-content-explore h2 { max-width: 32ch; margin-bottom: 18px; }

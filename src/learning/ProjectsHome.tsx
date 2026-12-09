@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Circuitry, Cpu, Plus, Trash } from '@phosphor-icons/react';
+import { Cpu, Plus, Trash } from '@phosphor-icons/react';
 import { useEnvironmentCatalog } from '../environment-catalog';
 import { createProject, deleteProject, listProjects, PROJECT_LIST_KEY } from './projects';
 import { subscribeLearningStorage } from './syncStorage';
@@ -40,16 +40,14 @@ export function ProjectsHome({ onOpen }: { onOpen: (id: string) => void }) {
           <h1>Projects</h1>
           <p>A project is one environment, locked in from the moment you create it. Need a different board or framework? Start a new project for it.</p>
         </div>
-        {!creating && <button className="primary-button" onClick={() => setCreating(true)}><Plus size={16} weight="bold" />New project</button>}
+        {!creating && projects.length > 0 && <button className="primary-button" onClick={() => setCreating(true)}><Plus size={16} weight="bold" />New project</button>}
       </div>
       {creating && <NewProjectPanel onCancel={() => setCreating(false)} onCreated={id => { setCreating(false); onOpen(id); }} />}
       {projects.length === 0 && !creating && (
-        <div className="projects-empty">
-          <Circuitry size={34} weight="duotone" />
-          <h2>No projects yet</h2>
-          <p>Create one, pick its environment, and you're straight into a live firmware workspace.</p>
-          <button className="primary-button" onClick={() => setCreating(true)}><Plus size={16} weight="bold" />New project</button>
-        </div>
+        <button className="projects-empty" onClick={() => setCreating(true)}>
+          <strong><Plus size={16} weight="bold" aria-hidden="true" />Create your first project</strong>
+          <span>Pick a board and make a workspace of your own.</span>
+        </button>
       )}
       {projects.length > 0 && (
         <div className="projects-grid">
