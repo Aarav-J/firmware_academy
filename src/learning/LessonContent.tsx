@@ -9,10 +9,13 @@ import { AnalogInputExplainer, BlockingDelayExplainer, DebounceExplainer, DutyCy
 import './lesson-content.css';
 
 /** Detect and wrap code-like tokens in <code> tags for predict prompts and options. */
-// Only format unambiguous code: function calls with (), pin refs (D2, A0), explicit constants, hex
-const CODE_TOKEN_PATTERN = /\b(setup|loop|pinMode|digitalWrite|digitalRead|analogRead|analogWrite|delay|millis|micros|attachInterrupt|Serial\.\w+)\s*\([^)]*\)|\b(HIGH|LOW|OUTPUT|INPUT|INPUT_PULLUP|LED_BUILTIN)\b|\b[DA]\d{1,2}\b|\b0x[0-9A-Fa-f]+\b/g;
+// Format unambiguous code: function calls with (), Arduino constants, pin refs, hex
+// Covers: setup(), loop(), pinMode(), digitalWrite(), analogWrite(), delay(), millis(), Serial.*, Wire.*, map(), etc.
+const CODE_TOKEN_PATTERN = /\b(setup|loop|pinMode|digitalWrite|digitalRead|analogRead|analogWrite|delay|delayMicroseconds|millis|micros|map|constrain|attachInterrupt|detachInterrupt|interrupts|noInterrupts|Serial\.\w+|Wire\.\w+|SPI\.\w+|EEPROM\.\w+)\s*\([^)]*\)|\b(HIGH|LOW|OUTPUT|INPUT|INPUT_PULLUP|LED_BUILTIN|RISING|FALLING|CHANGE|LOW)\b|\b(pin\s*)?[DA]\d{1,2}\b|\b0x[0-9A-Fa-f]+\b/gi;
 
 function formatCodeTokens(text: string): ReactNode {
+  // Reset lastIndex for global regex
+  CODE_TOKEN_PATTERN.lastIndex = 0;
   const parts: ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -24,6 +27,20 @@ function formatCodeTokens(text: string): ReactNode {
   }
   if (lastIndex < text.length) parts.push(text.slice(lastIndex));
   return parts.length > 0 ? parts : text;
+}
+
+/** Format paragraph text with both math rendering and code highlighting */
+function formatParagraph(text: string): ReactNode {
+  // First render math, then format code tokens in text segments
+  const mathRendered = renderMath(text);
+  if (typeof mathRendered === 'string') {
+    return formatCodeTokens(mathRendered);
+  }
+  // mathRendered is an array of ReactNodes - process string segments
+  if (!Array.isArray(mathRendered)) return mathRendered;
+  return mathRendered.map((node, i) => 
+    typeof node === 'string' ? <span key={i}>{formatCodeTokens(node)}</span> : node
+  );
 }
 
 /** Deterministic Fisher-Yates using a seeded 32-bit mulberry PRNG so each question
@@ -247,18 +264,18 @@ export function LessonContent({ lesson, step, answer, onAnswer }: { lesson: Less
       {hardware && mode === 'hardware' ? <div className="lc-hardware-panel"><p className="lc-hardware-summary">{hardware.summary}</p><HardwareDiagramView diagram={hardware.diagram} /></div> : <>
       {step.kind === 'read' && <>
         <div className="lc-prose">
-          {(readingBreak?.before ?? step.paragraphs).map((paragraph, index) => <p key={index}>{renderMath(paragraph)}</p>)}
+          {(readingBreak?.before ?? step.paragraphs).map((paragraph, index) => <p key={index}>{formatParagraph(paragraph)}</p>)}
           {readingBreak && <>
             <div className="lc-reading-pause" role="separator" aria-label="Take a breath"><span>Take a breath</span></div>
-            {readingBreak.after.map((paragraph, index) => <p key={`after-${index}`}>{renderMath(paragraph)}</p>)}
+            {readingBreak.after.map((paragraph, index) => <p key={`after-${index}`}>{formatParagraph(paragraph)}</p>)}
           </>}
         </div>
-        <aside className="lc-takeaway"><Lightbulb size={23} aria-hidden="true" /><div><h3>The key idea</h3><p>{step.takeaway}</p></div></aside>
+        <aside className="lc-takeaway"><Lightbulb size={23} aria-hidden="true" /><div><h3>The key idea</h3><p>{formatParagraph(step.takeaway)}</p></div></aside>
       </>}
       {step.kind === 'explore' && <>
-        <div className="lc-prose">{step.paragraphs.slice(0, 1).map((paragraph, index) => <p key={index}>{renderMath(paragraph)}</p>)}</div>
+        <div className="lc-prose">{step.paragraphs.slice(0, 1).map((paragraph, index) => <p key={index}>{formatParagraph(paragraph)}</p>)}</div>
         <div className="lc-model-note"><Info size={19} aria-hidden="true" /><span><strong>Conceptual model</strong> · an interactive explanation, not running firmware.</span></div>
-        <p className="lc-instruction">{step.instruction}</p>
+        <p className="lc-instruction">{formatParagraph(step.instruction)}</p>
         {step.concept === 'execution' && <ExecutionExplainer key={`${lesson.id}/${step.id}`} />}
         {step.concept === 'digital-output' && <DigitalOutputExplainer key={`${lesson.id}/${step.id}`} />}
         {step.concept === 'timing' && <TimingExplainer key={`${lesson.id}/${step.id}`} />}
@@ -278,7 +295,7 @@ export function LessonContent({ lesson, step, answer, onAnswer }: { lesson: Less
         {step.concept === 'spi-transfer' && <SpiTransferExplainer key={`${lesson.id}/${step.id}`} />}
         {step.concept === 'eeprom-persistence' && <EepromPersistenceExplainer key={`${lesson.id}/${step.id}`} />}
         {!['execution', 'digital-output', 'timing', 'pull-up-input', 'edge-event', 'debounce', 'serial-trace', 'blocking-delay', 'millis-timing', 'state-machine', 'duty-cycle', 'analog-input', 'hysteresis', 'interrupt-handler', 'uart-protocol', 'i2c-transaction', 'spi-transfer', 'eeprom-persistence'].includes(step.concept) && <CircuitExplorer key={`${lesson.id}/${step.id}`} concept={step.concept} />}
-        {step.paragraphs.length > 1 && <details className="lc-model-details"><summary>About this model</summary><div className="lc-prose">{step.paragraphs.slice(1).map((paragraph, index) => <p key={index}>{renderMath(paragraph)}</p>)}</div></details>}
+        {step.paragraphs.length > 1 && <details className="lc-model-details"><summary>About this model</summary><div className="lc-prose">{step.paragraphs.slice(1).map((paragraph, index) => <p key={index}>{formatParagraph(paragraph)}</p>)}</div></details>}
       </>}
       {step.kind === 'predict' && <>
         <fieldset className="lc-prediction" aria-describedby={selection ? feedbackId : undefined}>
