@@ -57,37 +57,35 @@ export function EdgeEventExplainer() {
     <div className="lc-explainer">
       <div className="lc-diagram-stage lc-edge-stage">
         <div className="lc-edge-waveform" role="img" aria-label={`Digital reading sequence, step ${index + 1} of ${length}`}>
-          <div className="lc-edge-axis-labels" aria-hidden="true"><span>HI</span><span>LO</span></div>
-          <div className="lc-edge-svg-wrap">
-            <svg viewBox={`0 0 ${length * 40} 76`} preserveAspectRatio="none">
-              <line x1="0" y1="20" x2={length * 40} y2="20" className="lc-edge-gridline" strokeDasharray="2 4" />
-              <line x1="0" y1="56" x2={length * 40} y2="56" className="lc-edge-gridline" strokeDasharray="2 4" />
-              {EDGE_SEQUENCE.map((value, idx) => {
-                const next = EDGE_SEQUENCE[idx + 1];
-                const y = value ? 20 : 56;
-                const nextY = next === undefined ? y : next ? 20 : 56;
-                const x1 = idx * 40;
-                const x2 = (idx + 1) * 40;
-                const active = idx <= index;
-                const className = `lc-edge-trace${active ? ' is-active' : ''}`;
-                return (
-                  <g key={idx}>
-                    <line x1={x1} y1={y} x2={x2} y2={y} className={className} />
-                    {next !== undefined && <line x1={x2} y1={y} x2={x2} y2={nextY} className={className} />}
-                  </g>
-                );
-              })}
-              {transitions.map(step => <circle key={step} cx={step * 40} cy="56" r="5" className={`lc-edge-marker${step <= index ? ' is-active' : ''}`} />)}
-            </svg>
-            <div className="lc-edge-ticks">
-              {EDGE_SEQUENCE.map((value, idx) => (
-                <button type="button" key={idx} className={`lc-edge-tick${idx === index ? ' is-current' : ''}${idx < index ? ' is-past' : ''}`} onClick={() => { setPlaying(false); setIndex(idx); }} aria-label={`Jump to step ${idx + 1}, reading ${value ? 'HIGH' : 'LOW'}`}>
-                  <span className="lc-edge-tick-index">{idx + 1}</span>
-                </button>
-              ))}
-            </div>
-            <div className="lc-edge-playhead" style={{ left: `${playheadLeft}%` }} aria-hidden="true" />
+          <svg viewBox={`0 0 ${length * 40} 72`} preserveAspectRatio="none">
+            <line x1="0" y1="18" x2={length * 40} y2="18" className="lc-edge-gridline" strokeDasharray="3 4" />
+            <line x1="0" y1="54" x2={length * 40} y2="54" className="lc-edge-gridline" strokeDasharray="3 4" />
+            {EDGE_SEQUENCE.map((value, idx) => {
+              const next = EDGE_SEQUENCE[idx + 1];
+              const y = value ? 18 : 54;
+              const nextY = next === undefined ? y : next ? 18 : 54;
+              const x1 = idx * 40;
+              const x2 = (idx + 1) * 40;
+              const active = idx <= index;
+              const className = `lc-edge-trace${active ? ' is-active' : ''}`;
+              return (
+                <g key={idx}>
+                  <line x1={x1} y1={y} x2={x2} y2={y} className={className} />
+                  {next !== undefined && <line x1={x2} y1={y} x2={x2} y2={nextY} className={className} />}
+                </g>
+              );
+            })}
+            {transitions.map(step => <circle key={step} cx={step * 40} cy="54" r={step <= index ? 7 : 5} className={`lc-edge-marker${step <= index ? ' is-active' : ''}`} />)}
+          </svg>
+          <div className="lc-edge-ticks">
+            {EDGE_SEQUENCE.map((value, idx) => (
+              <button type="button" key={idx} className={`lc-edge-tick${idx === index ? ' is-current' : ''}${idx < index ? ' is-past' : ''}`} onClick={() => { setPlaying(false); setIndex(idx); }} aria-label={`Jump to step ${idx + 1}, reading ${value ? 'HIGH' : 'LOW'}`}>
+                <span className="lc-edge-tick-value">{value ? 'H' : 'L'}</span>
+                <span className="lc-edge-tick-index">{idx + 1}</span>
+              </button>
+            ))}
           </div>
+          <div className="lc-edge-playhead" style={{ left: `${playheadLeft}%` }} aria-hidden="true" />
         </div>
         <div className="lc-edge-readout" role="status">
           <div className="lc-edge-stat"><span>Previous</span><strong>{previous ? 'HIGH' : 'LOW'}</strong></div>
