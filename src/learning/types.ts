@@ -3,7 +3,7 @@ import type { CircuitDraft, CircuitGoal, CircuitScenario } from './circuit-types
 
 export type ConceptId = 'execution' | 'digital-output' | 'timing' | 'closed-circuit' | 'led-polarity' | 'resistor-current' | 'external-output'
   | 'pull-up-input' | 'edge-event' | 'debounce' | 'serial-trace' | 'blocking-delay' | 'millis-timing' | 'state-machine'
-  | 'duty-cycle' | 'analog-input' | 'hysteresis' | 'interrupt-handler' | 'uart-protocol' | 'i2c-transaction'
+  | 'duty-cycle' | 'analog-input' | 'input-to-pwm' | 'hysteresis' | 'interrupt-handler' | 'uart-protocol' | 'i2c-transaction'
   | 'spi-transfer' | 'eeprom-persistence';
 export type GoalRule = 'build' | 'steady-high' | 'delayed-low' | 'timed-blink' | 'circuit-wiring'
   | 'mirrors-input' | 'toggles-per-press' | 'debounced-count' | 'reports-events'

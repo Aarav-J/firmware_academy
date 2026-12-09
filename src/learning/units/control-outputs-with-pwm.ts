@@ -99,11 +99,11 @@ void loop() {}
           id: 'explore',
           kind: 'explore',
           title: 'From input to duty cycle',
-          concept: 'analog-input',
+          concept: 'input-to-pwm',
           paragraphs: [
-            'This reuses the analog-to-count model: the next exercise maps that same count onto a PWM duty cycle.',
+            'The full pipeline: read the input voltage with the ADC, map the count to a PWM value, and that sets the duty cycle.',
           ],
-          instruction: 'Pick a voltage and predict the duty cycle: voltage ÷ 5 gives the fraction, as a fraction of full duty cycle.',
+          instruction: 'Slide the voltage and watch all three stages update. Notice that 2.5 V (half of 5 V) produces about 50% duty cycle.',
         },
         {
           id: 'predict',

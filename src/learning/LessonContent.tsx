@@ -5,7 +5,7 @@ import { splitLongRead } from './readContent';
 import { CircuitExplorer } from './CircuitExplorer';
 import { renderMath } from './math-renderer';
 import { HardwareDiagramView } from './hardware-diagrams';
-import { AnalogInputExplainer, BlockingDelayExplainer, DebounceExplainer, DutyCycleExplainer, EdgeEventExplainer, EepromPersistenceExplainer, HysteresisExplainer, I2cTransactionExplainer, InterruptHandlerExplainer, MillisTimingExplainer, PullUpInputExplainer, SerialTraceExplainer, SpiTransferExplainer, StateMachineExplainer, UartProtocolExplainer } from './explainers';
+import { AnalogInputExplainer, BlockingDelayExplainer, DebounceExplainer, DutyCycleExplainer, EdgeEventExplainer, EepromPersistenceExplainer, HysteresisExplainer, I2cTransactionExplainer, InputToPwmExplainer, InterruptHandlerExplainer, MillisTimingExplainer, PullUpInputExplainer, SerialTraceExplainer, SpiTransferExplainer, StateMachineExplainer, UartProtocolExplainer } from './explainers';
 import './lesson-content.css';
 
 /** Detect and wrap code-like tokens in <code> tags for predict prompts and options. */
@@ -288,13 +288,14 @@ export function LessonContent({ lesson, step, answer, onAnswer }: { lesson: Less
         {step.concept === 'state-machine' && <StateMachineExplainer key={`${lesson.id}/${step.id}`} />}
         {step.concept === 'duty-cycle' && <DutyCycleExplainer key={`${lesson.id}/${step.id}`} />}
         {step.concept === 'analog-input' && <AnalogInputExplainer key={`${lesson.id}/${step.id}`} />}
+        {step.concept === 'input-to-pwm' && <InputToPwmExplainer key={`${lesson.id}/${step.id}`} />}
         {step.concept === 'hysteresis' && <HysteresisExplainer key={`${lesson.id}/${step.id}`} />}
         {step.concept === 'interrupt-handler' && <InterruptHandlerExplainer key={`${lesson.id}/${step.id}`} />}
         {step.concept === 'uart-protocol' && <UartProtocolExplainer key={`${lesson.id}/${step.id}`} />}
         {step.concept === 'i2c-transaction' && <I2cTransactionExplainer key={`${lesson.id}/${step.id}`} />}
         {step.concept === 'spi-transfer' && <SpiTransferExplainer key={`${lesson.id}/${step.id}`} />}
         {step.concept === 'eeprom-persistence' && <EepromPersistenceExplainer key={`${lesson.id}/${step.id}`} />}
-        {!['execution', 'digital-output', 'timing', 'pull-up-input', 'edge-event', 'debounce', 'serial-trace', 'blocking-delay', 'millis-timing', 'state-machine', 'duty-cycle', 'analog-input', 'hysteresis', 'interrupt-handler', 'uart-protocol', 'i2c-transaction', 'spi-transfer', 'eeprom-persistence'].includes(step.concept) && <CircuitExplorer key={`${lesson.id}/${step.id}`} concept={step.concept} />}
+        {!['execution', 'digital-output', 'timing', 'pull-up-input', 'edge-event', 'debounce', 'serial-trace', 'blocking-delay', 'millis-timing', 'state-machine', 'duty-cycle', 'analog-input', 'input-to-pwm', 'hysteresis', 'interrupt-handler', 'uart-protocol', 'i2c-transaction', 'spi-transfer', 'eeprom-persistence'].includes(step.concept) && <CircuitExplorer key={`${lesson.id}/${step.id}`} concept={step.concept} />}
         {step.paragraphs.length > 1 && <details className="lc-model-details"><summary>About this model</summary><div className="lc-prose">{step.paragraphs.slice(1).map((paragraph, index) => <p key={index}>{formatParagraph(paragraph)}</p>)}</div></details>}
       </>}
       {step.kind === 'predict' && <>

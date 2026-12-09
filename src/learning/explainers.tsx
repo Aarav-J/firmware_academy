@@ -303,6 +303,53 @@ export function AnalogInputExplainer() {
   );
 }
 
+// --- Control brightness with an input: input-to-pwm pipeline ----------------------
+export function InputToPwmExplainer() {
+  const [voltage, setVoltage] = useState(2.5);
+  const id = useId();
+  const adcCount = Math.round(voltage / 5 * 1023);
+  const pwmValue = Math.round(adcCount / 1023 * 255);
+  const dutyCycle = Math.round(pwmValue / 255 * 100);
+  return (
+    <div className="lc-explainer">
+      <div className="lc-diagram-stage lc-pipeline-stage">
+        <div className="lc-pipeline">
+          <div className="lc-pipeline-step">
+            <span className="lc-pipeline-label">Input</span>
+            <span className="lc-pipeline-value">{voltage.toFixed(2)} V</span>
+          </div>
+          <span className="lc-pipeline-arrow" aria-hidden="true">→</span>
+          <div className="lc-pipeline-step">
+            <span className="lc-pipeline-label">ADC count</span>
+            <span className="lc-pipeline-value">{adcCount}</span>
+            <span className="lc-pipeline-formula">0–1023</span>
+          </div>
+          <span className="lc-pipeline-arrow" aria-hidden="true">→</span>
+          <div className="lc-pipeline-step">
+            <span className="lc-pipeline-label">PWM value</span>
+            <span className="lc-pipeline-value">{pwmValue}</span>
+            <span className="lc-pipeline-formula">0–255</span>
+          </div>
+          <span className="lc-pipeline-arrow" aria-hidden="true">→</span>
+          <div className="lc-pipeline-step lc-pipeline-step-result">
+            <span className="lc-pipeline-label">Duty cycle</span>
+            <span className="lc-pipeline-value">{dutyCycle}%</span>
+          </div>
+        </div>
+        <div className="lc-pipeline-led">
+          <LedSymbol on={dutyCycle > 0} color={`rgba(239, 68, 68, ${0.2 + dutyCycle / 100 * 0.8})`} size={48} />
+          <BrightnessBar value={dutyCycle / 100} height={60} />
+        </div>
+      </div>
+      <div className="lc-range-control">
+        <label htmlFor={id}>Input voltage <output htmlFor={id}>{voltage.toFixed(2)} V</output></label>
+        <input id={id} type="range" min="0" max="5" step="0.01" value={voltage} onChange={event => setVoltage(Number(event.target.value))} aria-valuetext={`${voltage.toFixed(2)} volts`} />
+      </div>
+      <p className="lc-footnote">The voltage is read by the ADC (0–1023), mapped to a PWM value (0–255), which sets the duty cycle and apparent brightness.</p>
+    </div>
+  );
+}
+
 // --- Read analog signals: hysteresis ----------------------------------------------
 export function HysteresisExplainer() {
   const [voltage, setVoltage] = useState(2.5);

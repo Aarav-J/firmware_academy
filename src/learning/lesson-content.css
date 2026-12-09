@@ -306,6 +306,18 @@
 .lc-hysteresis-led { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
 .lc-hysteresis-led span { font-size: 14px; color: var(--muted); }
 .lc-hysteresis-led strong { color: var(--text); }
+
+/* Input to PWM pipeline */
+.lc-pipeline-stage { display: flex; align-items: center; gap: 24px; }
+.lc-pipeline { display: flex; align-items: center; gap: 8px; flex: 1; flex-wrap: wrap; }
+.lc-pipeline-step { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 16px; border-radius: var(--radius); background: var(--surface-sunken); border: 1px solid var(--border); min-width: 80px; }
+.lc-pipeline-step-result { background: var(--accent-soft); border-color: var(--accent); }
+.lc-pipeline-label { font-size: 11px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.lc-pipeline-value { font-family: var(--code-font); font-size: 20px; font-weight: 600; }
+.lc-pipeline-step-result .lc-pipeline-value { color: var(--accent); }
+.lc-pipeline-formula { font-family: var(--code-font); font-size: 11px; color: var(--muted); }
+.lc-pipeline-arrow { font-size: 18px; color: var(--muted); }
+.lc-pipeline-led { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .lc-uart-frame { display: flex; gap: 4px; flex-wrap: wrap; }
 .lc-uart-bit { min-width: 36px; padding: 10px 6px; border: 1px solid var(--border); border-radius: 5px; text-align: center; font: 11px/1 var(--code-font); font-weight: 600; color: var(--muted); background: var(--surface); transition: background-color 100ms ease, border-color 100ms ease; }
 .lc-uart-bit.lc-uart-high { background: var(--accent-soft); }
