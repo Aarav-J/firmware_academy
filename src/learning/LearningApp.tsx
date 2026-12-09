@@ -21,6 +21,7 @@ import { CircuitActivity } from './CircuitActivity';
 import { decodeCircuitDraft } from './circuit-model';
 import type { CircuitDraft } from './circuit-types';
 import { assessExercise } from './assessment';
+import { availableVariants, chosenVariant, hintKey, HINT_FAILURE_BUDGET, revealHintAfterFailures, selectVariant, variantContent, variantLabels } from './difficulty-variants';
 import { asExerciseStep } from './project-step';
 import { CapstoneCompletion } from './CapstoneCompletion';
 import { ChallengeEvidence, challengeExercise, type Challenge } from './daily-challenge';
@@ -30,7 +31,7 @@ import { courseLessons, decodeProgress, lessonComplete, PROGRESS_STORAGE_KEY, re
 import { AUTH_RETURN_HASH_KEY, avatarUrl, displayName, signInWithProvider, signOut, supabase, supabaseConfigured } from './auth';
 import { initProgressSync, type ProgressSyncController } from './progressSync';
 import { stepKey } from './types';
-import type { ExerciseStep, ProjectStep, GoalResult, LearningWorkspace, Lesson, WorkbenchControls, WorkbenchObservation } from './types';
+import type { ExerciseStep, ProjectStep, ExerciseVariant, GoalResult, LearningWorkspace, Lesson, WorkbenchControls, WorkbenchObservation } from './types';
 import './learning.css';
 
 const Workbench = lazy(() => import('../App'));
@@ -331,7 +332,7 @@ export default function LearningApp() {
         {outlineOpen && <nav ref={outlineRef} id="academy-outline" className="academy-outline" aria-label="Lesson outline"><div><strong>{unit?.title}</strong><button className="icon-button" aria-label="Close course outline" onClick={() => { setOutlineOpen(false); outlineButton.current?.focus(); }}><X size={18} /></button></div>{unit?.lessons.map(item => <div className="academy-outline-lesson" key={item.id}><button onClick={() => openLesson(item.id)} aria-current={item.id === lesson.id ? 'page' : undefined}>{lessonComplete(item, progress) ? <CheckCircle size={18} /> : <BookOpen size={18} />}{item.title}</button>{item.id === lesson.id && item.steps.map(part => <button className="academy-outline-step" key={part.id} onClick={() => go(`#/learn/${item.id}/${part.id}`)} aria-current={part.id === step.id && !complete ? 'step' : undefined}>{progress.completedSteps.includes(stepKey(item.id, part.id)) ? <CheckCircle size={14} /> : <span className="academy-step-dot" />}{part.title}</button>)}</div>)}<a href="#/course">View full course roadmap <ArrowRight size={16} /></a><a href="#/projects">Open Projects <Code size={16} /></a></nav>}
         {complete ? <main id="academy-content" className="academy-completion" ref={headingRef} tabIndex={-1}>{capstone ? <CapstoneCompletion step={capstone} source={progress.drafts[stepKey(lesson.id, capstone.id)] ?? capstone.starterCode} xp={calculateLocalXp([stepKey(lesson.id, capstone.id)], {})} nextLabel={nextLesson ? `Next: ${nextLesson.title}` : 'Back to course'} onNext={() => nextLesson ? openLesson(nextLesson.id) : go('#/course')} onReview={() => go(`#/learn/${lesson.id}/${capstone.id}`)} /> : <><CheckCircle size={52} weight="duotone" /><p>Lesson complete</p><h1>{lesson.title}</h1><p>{lesson.description}</p><div className="academy-completion-summary"><strong>You worked through the whole loop.</strong><span>{lesson.steps.some(part => part.kind === 'exercise') ? 'Learned the concept, explored the model, made a prediction, and checked real firmware output.' : 'Learned the concept, explored the model, made a prediction, and checked your circuit and reasoning.'}</span></div><button className="primary-button" onClick={() => nextLesson ? openLesson(nextLesson.id) : go('#/course')}>{nextLesson ? `Next: ${nextLesson.title}` : 'Back to course'}<ArrowRight size={17} /></button><button className="text-button" onClick={() => go(`#/learn/${lesson.id}/${lesson.steps[0].id}`)}>Review this lesson</button></>}</main>
           : step.kind === 'circuit' ? <main id="academy-content" className="academy-circuit-activity" ref={headingRef} tabIndex={-1}><CircuitActivity key={key} step={step} draft={progress.circuits?.[key] ?? decodeCircuitDraft(step.scenario, null)} onChange={draft => setProgress(previous => ({ ...previous, circuits: { ...previous.circuits, [key]: draft }, completedSteps: previous.completedSteps.filter(item => item !== key) }))} onComplete={finishStep} /></main>
-          : (step.kind === 'exercise' || step.kind === 'project') ? <ExerciseView key={key} lesson={lesson} step={step} eyebrow={eyebrow} source={progress.drafts[key] ?? step.starterCode} circuit={step.hardware ? progress.circuits?.[key] ?? decodeCircuitDraft(step.hardware, null) : undefined} dark={dark} onSourceChange={source => setProgress(previous => ({ ...previous, drafts: { ...previous.drafts, [key]: source }, completedSteps: previous.completedSteps.filter(item => item !== key) }))} onCircuitChange={draft => setProgress(previous => ({ ...previous, circuits: { ...previous.circuits, [key]: draft }, completedSteps: previous.completedSteps.filter(item => item !== key) }))} onContinue={finishStep} onBack={() => stepIndex ? go(`#/learn/${lesson.id}/${lesson.steps[stepIndex - 1].id}`) : go('#/course')} />
+          : (step.kind === 'exercise' || step.kind === 'project') ? <ExerciseView key={key} lesson={lesson} step={step} eyebrow={eyebrow} variant={chosenVariant(step, progress, key)} onVariantChange={variant => setProgress(selectVariant(progress, key, step, variant, () => window.confirm('Switch difficulty and replace your edited draft with the new starter code? This cannot be undone.')))} hintsRevealed={!!progress.hintsRevealed[hintKey(key, chosenVariant(step, progress, key))]} onHintReveal={(variant, failures) => setProgress(previous => revealHintAfterFailures(previous, key, variant, failures))} source={progress.drafts[key] ?? variantContent(step, chosenVariant(step, progress, key)).starterCode} circuit={step.hardware ? progress.circuits?.[key] ?? decodeCircuitDraft(step.hardware, null) : undefined} dark={dark} onSourceChange={source => setProgress(previous => ({ ...previous, drafts: { ...previous.drafts, [key]: source }, completedSteps: previous.completedSteps.filter(item => item !== key) }))} onCircuitChange={draft => setProgress(previous => ({ ...previous, circuits: { ...previous.circuits, [key]: draft }, completedSteps: previous.completedSteps.filter(item => item !== key) }))} onContinue={finishStep} onBack={() => stepIndex ? go(`#/learn/${lesson.id}/${lesson.steps[stepIndex - 1].id}`) : go('#/course')} />
           : <><main id="academy-content" className={`academy-reader academy-reader-${step.kind}`} ref={headingRef} tabIndex={-1}><div className="academy-reading-context"><span className="academy-eyebrow">{eyebrow}</span><span>{kindLabels[step.kind]} · {stepIndex + 1} of {lesson.steps.length}</span></div><LessonContent key={key} lesson={lesson} step={step} answer={progress.predictions[key]} onAnswer={answerPrediction} /></main><footer className="academy-step-footer"><button className="secondary-button" onClick={() => stepIndex ? go(`#/learn/${lesson.id}/${lesson.steps[stepIndex - 1].id}`) : go('#/course')}><ArrowLeft size={17} />{stepIndex ? 'Back' : 'Course overview'}</button><button className="primary-button" disabled={!canContinue} onClick={finishStep}>{lesson.steps[stepIndex + 1]?.kind === 'project' ? 'Build the capstone' : lesson.steps[stepIndex + 1]?.kind === 'exercise' ? 'Try it in code' : lesson.steps[stepIndex + 1]?.kind === 'circuit' ? 'Try the circuit' : 'Continue'}<ArrowRight size={17} /></button></footer></>}
       </>}
     </div>
@@ -493,7 +494,7 @@ function DailyChallengeRoute({ challenge, userId, dark, completed, onHome }: { c
   </>;
 }
 
-function ExerciseView({ lesson, step: input, eyebrow, source, circuit, dark, onSourceChange, onCircuitChange, onContinue, onBack, assess = assessExercise, onObserve, onCheck, dailyChallenge = false }: {
+function ExerciseView({ lesson, step: input, eyebrow, source, circuit, dark, onSourceChange, onCircuitChange, onContinue, onBack, assess = assessExercise, onObserve, onCheck, dailyChallenge = false, variant = 'guided', onVariantChange, hintsRevealed = false, onHintReveal }: {
   lesson: Lesson;
   step: ExerciseStep | ProjectStep;
   eyebrow: string;
@@ -508,10 +509,16 @@ function ExerciseView({ lesson, step: input, eyebrow, source, circuit, dark, onS
   onObserve?: (observation: WorkbenchObservation) => void;
   onCheck?: (results: GoalResult[]) => void;
   dailyChallenge?: boolean;
+  variant?: ExerciseVariant;
+  onVariantChange?: (variant: ExerciseVariant) => void;
+  hintsRevealed?: boolean;
+  onHintReveal?: (variant: ExerciseVariant, failures: number) => void;
 }) {
   const step = useMemo(() => asExerciseStep(input), [input]);
   const [results, setResults] = useState<GoalResult[]>([]);
   const [hints, setHints] = useState(0);
+  const failures = useRef<Partial<Record<ExerciseVariant, number>>>({});
+  const exerciseHints = variantContent(step, variant).hints ?? [];
   const [instructions, setInstructions] = useState(true);
   const [pane, setPane] = useState<'split' | 'code' | 'hardware'>('split');
   const [editorShare, setEditorShare] = useState(50);
@@ -576,11 +583,22 @@ function ExerciseView({ lesson, step: input, eyebrow, source, circuit, dark, onS
   const learning = useMemo<LearningWorkspace>(() => ({ id: stepKey(lesson.id, step.id), source, onSourceChange: changeSource, onObservation: receiveObservation, onControls: receiveControls, hardware: step.hardware, circuit, onCircuitChange: changeCircuit, analogInput: step.analogInput, analogVoltage, onAnalogVoltageChange: changeAnalogVoltage, serialCommands: step.serialCommands, lastSerialCommand, onSerialCommandChange: changeSerialCommand }), [lesson.id, step.id, step.hardware, step.analogInput, step.serialCommands, source, circuit, analogVoltage, lastSerialCommand, changeAnalogVoltage, changeSerialCommand, changeCircuit, changeSource, receiveObservation, receiveControls]);
   const passed = results.length === step.goals.length && results.every(result => result.passed);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => {
+    observation.current = null;
+    checkedSuccessfully.current = false;
+    setResults([]);
+    setHints(0);
+  }, [variant]);
 
   function checkWork() {
     const currentResults = assess(step, observation.current);
     checkedSuccessfully.current = currentResults.every(result => result.passed);
     setResults(currentResults);
+    if (currentResults.some(result => !result.passed)) {
+      const count = (failures.current[variant] ?? 0) + 1;
+      failures.current[variant] = count;
+      onHintReveal?.(variant, count);
+    }
     if (!instructions) setInstructions(true);
     onCheck?.(currentResults);
   }
@@ -601,6 +619,7 @@ function ExerciseView({ lesson, step: input, eyebrow, source, circuit, dark, onS
     <div className="academy-exercise-controls">
       <div className="academy-toolbar-left">
         <button className="text-button" onClick={() => setInstructions(value => !value)} aria-label={instructions ? 'Hide instructions' : 'Show instructions'} aria-expanded={instructions} aria-controls="exercise-instructions"><BookOpen size={16} />Instructions</button>
+        {onVariantChange && availableVariants(step).length > 1 && <CompactMenu label={variantLabels[variant]} accessibleLabel="Exercise difficulty" className="academy-layout-menu">{close => <div role="group" aria-label="Difficulty options">{availableVariants(step).map(value => <button key={value} aria-pressed={variant === value} onClick={() => { onVariantChange(value); close(); }}>{variantLabels[value]}{variant === value && <CheckCircle size={15} />}</button>)}</div>}</CompactMenu>}
         <CompactMenu label={layouts[pane]} accessibleLabel="Workspace layout" className="academy-layout-menu">{close => <div role="group" aria-label="Workspace layout options">{(['split', 'code', 'hardware'] as const).map(value => <button key={value} aria-pressed={pane === value} onClick={() => { setPane(value); close(); }}>{layouts[value]}{pane === value && <CheckCircle size={15} />}</button>)}</div>}</CompactMenu>
       </div>
       <div className="academy-toolbar-actions">
@@ -625,10 +644,13 @@ function ExerciseView({ lesson, step: input, eyebrow, source, circuit, dark, onS
         })}</ul>
         <div className={`academy-check-feedback${passed ? ' is-passed' : ''}`} role="status">{results.length > 0 && (passed ? `All goals observed. Complete this ${input.kind === 'project' ? 'capstone' : 'lesson'} when you’re ready.` : 'Not there yet. Adjust your sketch using the feedback above, run it, then check again.')}</div>
         <p className="academy-observation-note">Checks use the current compiled sketch and simulated evidence{step.hardware ? ', plus your actual circuit connections and the stated current model' : ''}, not words in your code.</p>
-        {step.hints.length > 0 && <div className="academy-hints"><button className="text-button" disabled={hints === step.hints.length} onClick={() => setHints(value => value + 1)}><Lightbulb size={17} />{hints === step.hints.length ? 'All hints shown' : hints ? 'Show another hint' : 'Need a hint?'}</button>{step.hints.slice(0, hints).map((hint, index) => <p key={index}><strong>Hint {index + 1}.</strong> {hint}</p>)}</div>}
+        {exerciseHints.length > 0 && <div className="academy-hints">
+          {dailyChallenge ? <button className="text-button" disabled={hints === exerciseHints.length} onClick={() => setHints(value => value + 1)}><Lightbulb size={17} />{hints === exerciseHints.length ? 'All hints shown' : hints ? 'Show another hint' : 'Need a hint?'}</button> : !hintsRevealed && <p>Hints unlock after {HINT_FAILURE_BUDGET} failed checks for this difficulty.</p>}
+          <div role="status">{exerciseHints.slice(0, dailyChallenge ? hints : hintsRevealed ? exerciseHints.length : 0).map((hint, index) => <p key={index}><strong>Hint {index + 1}.</strong> {hint}</p>)}</div>
+        </div>}
       </aside>
       {instructions && <button className="academy-instruction-resizer" type="button" aria-label="Resize instructions pane" title="Drag to resize instructions" onPointerDown={startInstructionResize} />}
-      <section className="academy-exercise-workspace" aria-label="Code and hardware workspace"><Suspense fallback={<WorkspaceLoading />}><Workbench learning={learning} darkMode={dark} paneDivider={<PaneDivider value={editorShare} onChange={setEditorShare} />} /></Suspense></section>
+      <section className="academy-exercise-workspace" aria-label="Code and hardware workspace"><Suspense fallback={<WorkspaceLoading />}><Workbench key={variant} learning={learning} darkMode={dark} paneDivider={<PaneDivider value={editorShare} onChange={setEditorShare} />} /></Suspense></section>
     </div>
   </>;
 }

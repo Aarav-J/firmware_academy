@@ -65,12 +65,15 @@ export type PredictStep = {
   explanation: string;
   hardware?: HardwareGuide;
 };
+export type ExerciseVariant = 'guided' | 'challenge' | 'unassisted';
+export type ExerciseVariantContent = { starterCode: string; hints?: string[] };
 export type ExerciseStep = {
   id: string;
   kind: 'exercise';
   title: string;
   paragraphs: string[];
   starterCode: string;
+  variants?: Partial<Record<ExerciseVariant, ExerciseVariantContent>>;
   goals: ExerciseGoal[];
   hints: string[];
   hardware?: CircuitScenario;
@@ -85,6 +88,7 @@ export type ProjectStep = {
   title: string;
   description: string;
   starterCode: string;
+  variants?: Partial<Record<ExerciseVariant, ExerciseVariantContent>>;
   hardware?: CircuitScenario;
   goals: ExerciseGoal[];
   artifactTitle: string;
@@ -128,6 +132,7 @@ export type ProgressTimestamps = {
   drafts: Record<string, string>;
   predictions: Record<string, string>;
   circuits: Record<string, string>;
+  variantChoices?: Record<string, string>;
 };
 export type LearningProgress = {
   updated_at?: string;
@@ -138,6 +143,8 @@ export type LearningProgress = {
   completedSteps: string[];
   drafts: Record<string, string>;
   predictions: Record<string, string>;
+  variantChoices: Record<string, ExerciseVariant>;
+  hintsRevealed: Record<string, true>;
   circuits?: Record<string, CircuitDraft>;
 };
 export type WorkbenchObservation = {

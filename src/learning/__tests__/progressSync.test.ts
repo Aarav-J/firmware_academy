@@ -37,6 +37,29 @@ describe('mergeProgress', () => {
     expect(remote.drafts.shared).toBe('remote old');
   });
 
+  it('selects difficulty independently per step using each variant clock', () => {
+    const local = progress({ updated_at: newer,
+      variantChoices: { shared: 'challenge', remoteNewer: 'guided', localOnly: 'unassisted' },
+      syncTimestamps: { location: newer, drafts: {}, predictions: {}, circuits: {}, variantChoices: { shared: newer, remoteNewer: older, localOnly: older } },
+    });
+    const remote = progress({ updated_at: newer,
+      variantChoices: { shared: 'guided', remoteNewer: 'unassisted', remoteOnly: 'challenge' },
+      syncTimestamps: { location: newer, drafts: {}, predictions: {}, circuits: {}, variantChoices: { shared: older, remoteNewer: newer, remoteOnly: older } },
+    });
+    expect(mergeProgress(local, remote).variantChoices).toEqual({ shared: 'challenge', remoteNewer: 'unassisted', localOnly: 'unassisted', remoteOnly: 'challenge' });
+    const merged = mergeProgress(progress({ updated_at: older, variantChoices: { [draftKey]: 'guided' } }), progress({ updated_at: newer, variantChoices: { [draftKey]: 'challenge' } }));
+    expect(decodeProgress(arduinoCourse, JSON.stringify(merged)).syncTimestamps?.variantChoices?.[draftKey]).toBe(newer);
+  });
+
+  it('unions revealed step+variant hints even when the other snapshot is newer', () => {
+    const local = progress({ updated_at: older, hintsRevealed: { [`${draftKey}:guided`]: true } });
+    const remote = progress({ updated_at: newer, hintsRevealed: { [`${draftKey}:challenge`]: true } });
+    const expected = { [`${draftKey}:guided`]: true, [`${draftKey}:challenge`]: true };
+    expect(mergeProgress(local, remote).hintsRevealed).toEqual(expected);
+    expect(mergeProgress(remote, local).hintsRevealed).toEqual(expected);
+    expect(mergeProgress(mergeProgress(local, remote), progress({ updated_at: newer })).hintsRevealed).toEqual(expected);
+  });
+
   it('supports legacy row clocks, location, predictions and circuit drafts', () => {
     const local = progress({ updated_at: older, predictions: { guess: 'old' } });
     const remote = progress({ updated_at: newer, lessonId: 'remote-lesson', stepId: 'remote-step', predictions: { guess: 'new' }, circuits: { circuit: { layout: { components: [], wires: [] }, currentAnswer: '10' } } });
@@ -139,6 +162,28 @@ function start(db: ReturnType<typeof database>) {
 }
 
 describe('sync controller', () => {
+  it('stamps variant-only and hint-only writes without touching legacy guest progress', async () => {
+    const db = database();
+    const guest = JSON.stringify(progress());
+    localStorage.setItem(PROGRESS_STORAGE_KEY, guest);
+    const sync = start(db);
+    sync.onSignIn({ id: 'learner' });
+    await settled();
+    sync.push({ ...local, variantChoices: { [draftKey]: 'challenge' } });
+    await vi.advanceTimersByTimeAsync(1000);
+    const selected = db.rows.learning_progress[0].payload as LearningProgress;
+    expect(selected.variantChoices[draftKey]).toBe('challenge');
+    expect(selected.syncTimestamps?.variantChoices?.[draftKey]).toBeTruthy();
+    const choiceClock = selected.syncTimestamps?.variantChoices?.[draftKey];
+    sync.push({ ...local, hintsRevealed: { [`${draftKey}:challenge`]: true } });
+    await vi.advanceTimersByTimeAsync(1000);
+    const revealed = db.rows.learning_progress[0].payload as LearningProgress;
+    expect(revealed.hintsRevealed[`${draftKey}:challenge`]).toBe(true);
+    expect(revealed.syncTimestamps?.variantChoices?.[draftKey]).toBe(choiceClock);
+    expect(Date.parse(revealed.updated_at!)).toBeGreaterThan(Date.parse(selected.updated_at!));
+    expect(localStorage.getItem(PROGRESS_STORAGE_KEY)).toBe(guest);
+  });
+
   it('never modifies the legacy guest key while signing in, pushing, or switching accounts', async () => {
     const db = database();
     const guest = JSON.stringify(progress({ completedSteps: [completionA] }));

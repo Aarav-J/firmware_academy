@@ -12,7 +12,7 @@ const ACCOUNT_PREFIX = 'firmware-academy:sync:account:';
 const signedOutStreakKey = (id: string) => `${ACCOUNT_PREFIX}${id}:signed-out-streak`;
 const streakKeys = [STREAK_KEY, STREAK_KEY + ':updated_at'];
 export const accountProgressKey = (id: string) => `firmware-academy:learning:arduino:account:${id}:v1`;
-const groups = ['drafts', 'predictions', 'circuits'] as const;
+const groups = ['drafts', 'predictions', 'circuits', 'variantChoices'] as const;
 const time = (value?: string) => Number.isFinite(Date.parse(value ?? '')) ? Date.parse(value!) : 0;
 const asError = (error: unknown) => error instanceof Error ? error : new Error(typeof error === 'object' && error && 'message' in error ? String(error.message) : String(error));
 function same(a: unknown, b: unknown): boolean {
@@ -29,28 +29,36 @@ const sameProgress = (a: LearningProgress, b: LearningProgress) => same(
 // Creating a merged snapshot is a NEW mutation, not a retry timestamp refresh.
 const nextTime = (...values: (string | undefined)[]) => new Date(Math.max(Date.now(), ...values.map(value => time(value) + 1))).toISOString();
 
-function timestamps(progress: LearningProgress): ProgressTimestamps {
+type MergeClocks = ProgressTimestamps & { variantChoices: Record<string, string> };
+
+function timestamps(progress: LearningProgress): MergeClocks {
   const fallback = progress.updated_at ?? EPOCH;
   return {
     location: progress.syncTimestamps?.location ?? fallback,
     drafts: Object.fromEntries(Object.keys(progress.drafts).map(key => [key, progress.syncTimestamps?.drafts[key] ?? fallback])),
     predictions: Object.fromEntries(Object.keys(progress.predictions).map(key => [key, progress.syncTimestamps?.predictions[key] ?? fallback])),
     circuits: Object.fromEntries(Object.keys(progress.circuits ?? {}).map(key => [key, progress.syncTimestamps?.circuits[key] ?? fallback])),
+    variantChoices: Object.fromEntries(Object.keys(progress.variantChoices ?? {}).map(key => [key, progress.syncTimestamps?.variantChoices?.[key] ?? fallback])),
   };
 }
 
-/** Set-union completion; last-writer-wins independently for each editable key. */
+/**
+ * Completion and step+variant hint reveals use monotonic set-union (no un-reveal).
+ * Location and drafts/predictions/circuits/variantChoices use last-writer-wins;
+ * editable groups have independent per-key clocks inside the existing JSONB payload.
+ */
 export function mergeProgress(local: LearningProgress, remote: LearningProgress): LearningProgress {
   const left = timestamps(local);
   const right = timestamps(remote);
-  const clocks: ProgressTimestamps = { location: left.location, drafts: {}, predictions: {}, circuits: {} };
+  const clocks: MergeClocks = { location: left.location, drafts: {}, predictions: {}, circuits: {}, variantChoices: {} };
   const location = time(right.location) >= time(left.location) ? remote : local;
   clocks.location = location === remote ? right.location : left.location;
   const merged: LearningProgress = {
     ...location,
     updated_at: time(remote.updated_at) > time(local.updated_at) ? remote.updated_at : local.updated_at,
     completedSteps: [...new Set([...local.completedSteps, ...remote.completedSteps])],
-    drafts: {}, predictions: {}, circuits: {}, syncTimestamps: clocks,
+    drafts: {}, predictions: {}, circuits: {}, variantChoices: {},
+    hintsRevealed: { ...local.hintsRevealed, ...remote.hintsRevealed }, syncTimestamps: clocks,
   };
   for (const group of groups) {
     const a = local[group] ?? {};
@@ -69,7 +77,7 @@ export function mergeProgress(local: LearningProgress, remote: LearningProgress)
 /** Only changed fields get a fresh clock, not every draft on every keystroke. */
 function stampProgress(next: LearningProgress, previous: LearningProgress): LearningProgress {
   const clocks = timestamps(previous);
-  let changed = !same(next.completedSteps, previous.completedSteps);
+  let changed = !same(next.completedSteps, previous.completedSteps) || !same(next.hintsRevealed, previous.hintsRevealed);
   const now = nextTime(previous.updated_at);
   if (next.lessonId !== previous.lessonId || next.stepId !== previous.stepId) {
     clocks.location = now;
