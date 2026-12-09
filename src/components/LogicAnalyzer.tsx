@@ -207,14 +207,15 @@ const AnalyzerView = memo(function AnalyzerView({ events, timeUs, channels, pinL
       </div>
       <div className="la-trigger" role="group" aria-label="Edge trigger">
         <span>Trigger</span>
-        <select aria-label="Trigger channel" value={triggerPin} disabled={!resolvedChannels.length} onChange={event => setTrigger(previous => ({ ...previous, pin: Number(event.target.value), armedAt: null, hit: null }))}>
+        <select aria-label="Trigger channel" value={resolvedChannels.length ? triggerPin : ''} disabled={!resolvedChannels.length} onChange={event => setTrigger(previous => ({ ...previous, pin: Number(event.target.value), armedAt: null, hit: null }))}>
+          {!resolvedChannels.length && <option value="">No pins yet</option>}
           {resolvedChannels.map(channel => <option key={channel.pin} value={channel.pin}>{channel.label}</option>)}
         </select>
-        <select aria-label="Trigger edge" value={trigger.edge} onChange={event => setTrigger(previous => ({ ...previous, edge: event.target.value as Edge, armedAt: null, hit: null }))}>
+        <select aria-label="Trigger edge" value={trigger.edge} disabled={!resolvedChannels.length} onChange={event => setTrigger(previous => ({ ...previous, edge: event.target.value as Edge, armedAt: null, hit: null }))}>
           <option value="rising">Rising</option><option value="falling">Falling</option><option value="either">Either edge</option>
         </select>
         <button type="button" disabled={!resolvedChannels.length} onClick={arm}>{trigger.armedAt !== null ? 'Rearm' : 'Arm'}</button>
-        <span role="status" aria-label="Trigger status">{trigger.armedAt !== null ? 'Armed · waiting for edge' : trigger.hit !== null ? `Triggered at ${formatTime(trigger.hit)}` : 'Idle'}</span>
+        <span role="status" aria-label="Trigger status">{!resolvedChannels.length ? 'Waiting for pin activity' : trigger.armedAt !== null ? 'Armed · waiting for edge' : trigger.hit !== null ? `Triggered at ${formatTime(trigger.hit)}` : 'Idle'}</span>
       </div>
       {!resolvedChannels.length ? <p className="analyzer-empty">No pin activity yet. Pins appear here when the firmware drives them.</p> : <>
         <div className="la-signals">

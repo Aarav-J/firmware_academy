@@ -15,7 +15,7 @@ vi.mock('../../environment-catalog', () => ({ useEnvironmentCatalog: () => ({ pr
 const read: ReadStep = { id: 'read', kind: 'read', title: 'Meet the board', paragraphs: ['Your program runs on the board.'], takeaway: 'Start small.' };
 const lesson: Lesson = { id: 'first', title: 'First lesson', description: 'Meet the board', durationMinutes: 5, steps: [read] };
 const course: Course = { id: 'course', title: 'Arduino fundamentals', description: '', audience: '', board: 'Uno', units: [{ id: 'unit-1', title: 'Make it blink', description: '', lessons: [lesson] }] };
-const progress: LearningProgress = { version: 1, lessonId: 'first', stepId: 'read', completedSteps: [], drafts: {}, predictions: {} };
+const progress: LearningProgress = { version: 1, lessonId: 'first', stepId: 'read', completedSteps: [], drafts: {}, predictions: {}, variantChoices: {}, hintsRevealed: {} };
 const dailyChallenge = { dateKey: '2026-04-01', title: 'Daily timing', premise: 'Try a timing challenge.', xp: 30, completed: false };
 
 function home(overrides: Partial<ComponentProps<typeof LearnerHome>> = {}) {

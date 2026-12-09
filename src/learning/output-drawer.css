@@ -12,10 +12,13 @@
 .lesson-workbench .output-drawer {
   flex: 0 0 auto;
   min-width: 0;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
 }
 
 .lesson-workbench .output-drawer .console-toolbar {
+  flex: 0 0 32px;
   height: 32px;
   min-height: 32px;
   padding-right: 4px;
@@ -30,6 +33,12 @@
 .lesson-workbench .output-drawer .console-tabs {
   min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.lesson-workbench .output-drawer .console-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .lesson-workbench .output-drawer .console-tabs button {
@@ -74,6 +83,7 @@
 }
 
 .lesson-workbench .output-drawer-panels {
+  flex: 0 0 auto;
   height: 0;
   min-height: 0;
   overflow: hidden;
@@ -96,22 +106,24 @@
 
 .lesson-workbench .output-drawer-resizer {
   position: relative;
+  flex: 0 0 7px;
   height: 7px;
   cursor: row-resize;
   touch-action: none;
   user-select: none;
-  background: var(--surface-raised);
+  background: transparent;
+  border-top: 1px solid var(--border);
 }
 
 .lesson-workbench .output-drawer-resizer::after {
   content: '';
   position: absolute;
-  top: 3px;
+  top: 2px;
   left: calc(50% - 18px);
   width: 36px;
   height: 2px;
   border-radius: 1px;
-  background: var(--muted);
+  background: var(--border-strong);
 }
 
 .lesson-workbench .output-drawer-resizer:hover,
