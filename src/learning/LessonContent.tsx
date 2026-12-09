@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { ArrowCounterClockwise, ArrowRight, CaretLeft, CaretRight, CheckCircle, Info, Lightbulb, Pause, Play, SkipForward, WarningCircle } from '@phosphor-icons/react';
 import type { Lesson, LessonStep } from './types';
 import { splitLongRead } from './readContent';
@@ -6,6 +6,23 @@ import { CircuitExplorer } from './CircuitExplorer';
 import { HardwareDiagramView } from './hardware-diagrams';
 import { AnalogInputExplainer, BlockingDelayExplainer, DebounceExplainer, DutyCycleExplainer, EdgeEventExplainer, EepromPersistenceExplainer, HysteresisExplainer, I2cTransactionExplainer, InterruptHandlerExplainer, MillisTimingExplainer, PullUpInputExplainer, SerialTraceExplainer, SpiTransferExplainer, StateMachineExplainer, UartProtocolExplainer } from './explainers';
 import './lesson-content.css';
+
+/** Detect and wrap code-like tokens in <code> tags for predict prompts and options. */
+const CODE_TOKEN_PATTERN = /\b(setup|loop|void|int|bool|char|unsigned|long|float|double|if|else|while|for|return|true|false|HIGH|LOW|INPUT|OUTPUT|INPUT_PULLUP|LED_BUILTIN|Serial|EEPROM|Wire|SPI|pinMode|digitalWrite|digitalRead|analogRead|analogWrite|delay|millis|micros|attachInterrupt|detachInterrupt|interrupts|noInterrupts)(?:\(\))?\b|\b[A-Z][A-Z0-9_]{2,}\b|\b(?:D|A|pin\s*)?\d{1,2}\b|\b0x[0-9A-Fa-f]+\b|\b[a-z]+[A-Z][a-zA-Z0-9]*\b/g;
+
+function formatCodeTokens(text: string): ReactNode {
+  const parts: ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let keyIndex = 0;
+  while ((match = CODE_TOKEN_PATTERN.exec(text)) !== null) {
+    if (match.index > lastIndex) parts.push(text.slice(lastIndex, match.index));
+    parts.push(<code key={keyIndex++}>{match[0]}</code>);
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < text.length) parts.push(text.slice(lastIndex));
+  return parts.length > 0 ? parts : text;
+}
 
 /** Deterministic Fisher-Yates using a seeded 32-bit mulberry PRNG so each question
  * gets a stable but varied order per learner session; the same step always shuffles
@@ -263,7 +280,7 @@ export function LessonContent({ lesson, step, answer, onAnswer }: { lesson: Less
       </>}
       {step.kind === 'predict' && <>
         <fieldset className="lc-prediction" aria-describedby={selection ? feedbackId : undefined}>
-          <legend>{step.prompt}</legend>
+          <legend>{formatCodeTokens(step.prompt)}</legend>
           <div className="lc-options">{shuffleOptions(step.options, `${lesson.id}/${step.id}`).map((option, index) => {
             const isSelected = answer === option.id;
             const isCorrectOption = option.id === step.answerId;
@@ -271,13 +288,13 @@ export function LessonContent({ lesson, step, answer, onAnswer }: { lesson: Less
             return <label key={option.id} className={`lc-option${isSelected ? ' lc-option-selected' : ''}`}>
               <input type="radio" className="sr-only" name={`${lesson.id}/${step.id}`} value={option.id} checked={isSelected} onChange={() => onAnswer(option.id)} />
               <span className={`lc-option-key${keyClass}`} aria-hidden="true">{String.fromCharCode(65 + index)}</span>
-              <span>{option.label}</span>
+              <span>{formatCodeTokens(option.label)}</span>
             </label>;
           })}</div>
         </fieldset>
         {selection && <div id={feedbackId} className={`lc-feedback${correct ? ' lc-feedback-correct' : ''}`} role="status">
           {correct ? <CheckCircle size={24} aria-hidden="true" /> : <WarningCircle size={24} aria-hidden="true" />}
-          <div><h3>{correct ? 'Correct — you’ve got it.' : 'Not quite — that prediction is incorrect.'}</h3><p>{step.explanation}</p>{!correct && <p className="lc-feedback-retry">You can choose another answer.</p>}</div>
+          <div><h3>{correct ? 'Correct — you’ve got it.' : 'Not quite — that prediction is incorrect.'}</h3><p>{formatCodeTokens(step.explanation)}</p>{!correct && <p className="lc-feedback-retry">You can choose another answer.</p>}</div>
         </div>}
         {!selection && <p className="lc-footnote">Choose an answer to reveal the explanation. It’s okay to make a prediction before you’re sure.</p>}
       </>}

@@ -120,11 +120,17 @@
 .lc-explainer { border-block: 1px solid var(--border); padding-block: 22px; margin-top: 6px; }
 .lc-diagram-stage { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); padding: 28px; margin: 20px 0; }
 .lc-diagram-stage > * + * { margin-top: 24px; }
-.lc-transport-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; margin-top: 6px; }
+.lc-transport-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--border); }
+.lc-transport-row::before { content: 'Step through'; display: block; flex-basis: 100%; font-size: 10px; font-weight: 600; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: -8px; }
 .lc-narration { flex: 1 1 260px; min-width: 0; min-height: 3em; margin: 0; font-size: 14px; line-height: 1.65; color: var(--text); }
 .lc-transport-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-.lc-transport-controls .primary-button, .lc-transport-controls .secondary-button { min-height: 38px; padding: 0 16px; font-size: 13px; }
-.lc-transport-controls .icon-button { width: 38px; height: 38px; }
+.lc-transport-controls .primary-button, .lc-transport-controls .secondary-button { min-height: 42px; padding: 0 18px; font-size: 13px; font-weight: 500; }
+.lc-transport-controls .primary-button { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.lc-transport-controls .primary-button:hover:not(:disabled) { background: color-mix(in oklch, var(--accent) 85%, black); }
+.lc-transport-controls .secondary-button { border-color: var(--border-strong); }
+.lc-transport-controls .icon-button { width: 42px; height: 42px; border: 1px solid var(--border-strong); background: var(--surface); border-radius: var(--radius-sm); }
+.lc-transport-controls .icon-button:hover:not(:disabled) { background: var(--surface-raised); border-color: var(--accent); }
+.lc-transport-controls .icon-button:disabled { opacity: 0.4; }
 .lc-execution-stats { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 18px 0 12px; color: var(--muted); font-size: 13px; font-weight: 500; }
 .lc-execution-stats strong { color: var(--text); font-variant-numeric: tabular-nums; }
 
@@ -211,6 +217,7 @@
 
 .lc-prediction { min-width: 0; margin: 0; padding: 0; border: 0; }
 .lc-prediction legend { max-width: 66ch; padding: 0; margin-bottom: 28px; font-size: 17px; line-height: 1.72; }
+.lc-prediction code, .lc-option code, .lc-feedback code { font-family: var(--code-font); font-size: 0.92em; padding: 0.15em 0.4em; background: var(--surface-sunken); border-radius: var(--radius-sm); color: var(--accent); }
 .lc-options { display: flex; flex-direction: column; gap: 10px; }
 .lc-option { display: flex; align-items: flex-start; gap: 14px; min-height: 60px; padding: 18px 22px; border: 1px solid var(--border); border-radius: var(--radius-lg); cursor: pointer; font-size: 15px; line-height: 1.65; transition: background-color 100ms ease, border-color 100ms ease; }
 .lc-option:hover { background: var(--surface-raised); border-color: var(--border-strong); }
@@ -248,6 +255,7 @@
   .lc-feedback { padding: 20px 18px; gap: 12px; font-size: 14px; }
   .lc-diagram-stage { padding: 20px 18px; }
   .lc-transport-row { flex-direction: column; align-items: stretch; gap: 14px; }
+  .lc-transport-row::before { margin-bottom: 0; }
   .lc-transport-controls { width: 100%; }
   .lc-transport-controls > * { flex: 1; }
   .lc-narration { font-size: 13px; min-height: auto; }
