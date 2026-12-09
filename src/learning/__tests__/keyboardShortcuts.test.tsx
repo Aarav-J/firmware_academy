@@ -177,9 +177,9 @@ describe('LearningApp shortcuts', () => {
     expect(screen.queryByRole('tab', { name: 'Serial' })).toBeNull();
   });
 
-  it('uses existing workbench Run and Serial controls; step navigation does not complete work', async () => {
-    const lesson = courseLessons(arduinoCourse).find(item => item.steps.some(step => step.kind === 'exercise'))!;
-    const step = lesson.steps.find(item => item.kind === 'exercise')!;
+  it.each(['exercise', 'project'] as const)('uses %s workbench Run and Serial controls; step navigation does not complete work', async kind => {
+    const lesson = courseLessons(arduinoCourse).find(item => item.steps.some(step => step.kind === kind))!;
+    const step = lesson.steps.find(item => item.kind === kind)!;
     const index = lesson.steps.indexOf(step);
     const hash = `#/learn/${lesson.id}/${step.id}`;
     history.replaceState(null, '', `/${hash}`);

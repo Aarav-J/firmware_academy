@@ -212,7 +212,7 @@ export default function LearningApp() {
     else location.hash = hash;
   }
 
-  const lessonWorkbenchActive = !!lesson && step?.kind === 'exercise' && !complete;
+  const lessonWorkbenchActive = !!lesson && (step?.kind === 'exercise' || step?.kind === 'project') && !complete;
   const workbenchActive = !!authUser && (lessonWorkbenchActive || route.view === 'challenge' || route.view === 'project');
   const workspaceSelector = route.view === 'project' ? '.academy-free-workbench' : '.academy-exercise-workspace';
   const runSelector = route.view === 'project'
