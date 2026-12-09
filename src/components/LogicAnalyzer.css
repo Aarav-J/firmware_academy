@@ -51,3 +51,10 @@
   .logic-analyzer { padding-inline: 12px; }
   .logic-analyzer .la-signals { grid-template-columns: 52px minmax(0, 1fr); gap: 6px; }
 }
+
+/* Lesson explainer uses the analyzer look but stays compact. */
+.lc-edge-analyzer { padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); max-width: 620px; margin-inline: auto; }
+.lc-edge-analyzer .la-signals { align-items: stretch; }
+.lc-edge-plot { height: 90px; cursor: default; }
+.lc-edge-footer { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); font: 10px var(--code-font); color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+.lc-edge-footer output { color: var(--text); font-variant-numeric: tabular-nums; margin-left: 6px; }
