@@ -3,6 +3,7 @@ import { ArrowCounterClockwise, ArrowRight, CaretLeft, CaretRight, CheckCircle, 
 import type { Lesson, LessonStep } from './types';
 import { splitLongRead } from './readContent';
 import { CircuitExplorer } from './CircuitExplorer';
+import { renderMath } from './math-renderer';
 import { HardwareDiagramView } from './hardware-diagrams';
 import { AnalogInputExplainer, BlockingDelayExplainer, DebounceExplainer, DutyCycleExplainer, EdgeEventExplainer, EepromPersistenceExplainer, HysteresisExplainer, I2cTransactionExplainer, InterruptHandlerExplainer, MillisTimingExplainer, PullUpInputExplainer, SerialTraceExplainer, SpiTransferExplainer, StateMachineExplainer, UartProtocolExplainer } from './explainers';
 import './lesson-content.css';
@@ -245,16 +246,16 @@ export function LessonContent({ lesson, step, answer, onAnswer }: { lesson: Less
       {hardware && mode === 'hardware' ? <div className="lc-hardware-panel"><p className="lc-hardware-summary">{hardware.summary}</p><HardwareDiagramView diagram={hardware.diagram} /></div> : <>
       {step.kind === 'read' && <>
         <div className="lc-prose">
-          {(readingBreak?.before ?? step.paragraphs).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+          {(readingBreak?.before ?? step.paragraphs).map((paragraph, index) => <p key={index}>{renderMath(paragraph)}</p>)}
           {readingBreak && <>
             <div className="lc-reading-pause" role="separator" aria-label="Take a breath"><span>Take a breath</span></div>
-            {readingBreak.after.map((paragraph, index) => <p key={`after-${index}`}>{paragraph}</p>)}
+            {readingBreak.after.map((paragraph, index) => <p key={`after-${index}`}>{renderMath(paragraph)}</p>)}
           </>}
         </div>
         <aside className="lc-takeaway"><Lightbulb size={23} aria-hidden="true" /><div><h3>The key idea</h3><p>{step.takeaway}</p></div></aside>
       </>}
       {step.kind === 'explore' && <>
-        <div className="lc-prose">{step.paragraphs.slice(0, 1).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>
+        <div className="lc-prose">{step.paragraphs.slice(0, 1).map((paragraph, index) => <p key={index}>{renderMath(paragraph)}</p>)}</div>
         <div className="lc-model-note"><Info size={19} aria-hidden="true" /><span><strong>Conceptual model</strong> · an interactive explanation, not running firmware.</span></div>
         <p className="lc-instruction">{step.instruction}</p>
         {step.concept === 'execution' && <ExecutionExplainer key={`${lesson.id}/${step.id}`} />}
@@ -276,7 +277,7 @@ export function LessonContent({ lesson, step, answer, onAnswer }: { lesson: Less
         {step.concept === 'spi-transfer' && <SpiTransferExplainer key={`${lesson.id}/${step.id}`} />}
         {step.concept === 'eeprom-persistence' && <EepromPersistenceExplainer key={`${lesson.id}/${step.id}`} />}
         {!['execution', 'digital-output', 'timing', 'pull-up-input', 'edge-event', 'debounce', 'serial-trace', 'blocking-delay', 'millis-timing', 'state-machine', 'duty-cycle', 'analog-input', 'hysteresis', 'interrupt-handler', 'uart-protocol', 'i2c-transaction', 'spi-transfer', 'eeprom-persistence'].includes(step.concept) && <CircuitExplorer key={`${lesson.id}/${step.id}`} concept={step.concept} />}
-        {step.paragraphs.length > 1 && <details className="lc-model-details"><summary>About this model</summary><div className="lc-prose">{step.paragraphs.slice(1).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div></details>}
+        {step.paragraphs.length > 1 && <details className="lc-model-details"><summary>About this model</summary><div className="lc-prose">{step.paragraphs.slice(1).map((paragraph, index) => <p key={index}>{renderMath(paragraph)}</p>)}</div></details>}
       </>}
       {step.kind === 'predict' && <>
         <fieldset className="lc-prediction" aria-describedby={selection ? feedbackId : undefined}>

@@ -155,7 +155,7 @@ export const circuitUnit: CourseUnit = {
           title: 'Give the remaining voltage somewhere to drop',
           paragraphs: [
             'An LED is not a resistor, and a HIGH pin is not a constant-current supply. A series resistor limits current. In our simplified model, the source is 5 V and the forward LED drops a fixed 2 V, leaving 3 V across the resistor. Do not use the whole 5 V when calculating the resistor’s current.',
-            'Ohm’s law for the resistor is I = V / R. Here I = (5 V − 2 V) / R. With resistance R in ohms, the result is in amperes; multiply by 1000 to get milliamperes. For this activity, I_mA = 3000 / R_ohms. For scale, 0.001 A is 1 mA.',
+            'Ohm’s law for the resistor is $I = V / R$. Here $I = (5\\text{ V} - 2\\text{ V}) / R$. With resistance R in ohms, the result is in amperes; multiply by 1000 to get milliamperes. For this activity, $I_{\\text{mA}} = 3000 / R_{\\Omega}$. For scale, 0.001 A is 1 mA.',
             'Use 2–10 mA, including the endpoints, as this activity’s teaching target. This is a supplied design target, not an Arduino chip specification or a universal LED rating. Increasing R lowers the estimated current; decreasing R raises it. An open circuit is not an acceptable way to reach a small current.',
             'Real source voltages and LED forward drops vary. Real designs also check the LED, resistor power rating, and microcontroller pin and total-current limits in their datasheets. Our fixed-drop estimate and safety checks do not simulate silicon damage, heat, or a complete analog circuit.',
           ],

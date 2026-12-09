@@ -215,6 +215,11 @@
 .lc-timing-readings dd > span { font-size: 16px; font-weight: 500; margin-left: 2px; }
 .lc-timing-readings p { margin: 0; color: var(--muted); font-size: 13px; }
 
+/* Math rendering */
+.lc-math-inline { display: inline; }
+.lc-math-display { display: block; margin: 20px 0; text-align: center; overflow-x: auto; }
+.lc-math-inline .katex, .lc-math-display .katex { font-size: 1.1em; }
+
 .lc-prediction { min-width: 0; margin: 0; padding: 0; border: 0; }
 .lc-prediction legend { max-width: 66ch; padding: 0; margin-bottom: 28px; font-size: 17px; line-height: 1.72; }
 .lc-prediction code, .lc-option code, .lc-feedback code { font-family: var(--code-font); font-size: 0.92em; padding: 0.15em 0.4em; background: var(--surface-sunken); border-radius: var(--radius-sm); color: var(--accent); }
