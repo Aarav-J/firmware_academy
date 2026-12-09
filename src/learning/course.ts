@@ -42,7 +42,7 @@ export const arduinoCourse: Course = {
               paragraphs: [
                 'A microcontroller is a small computer that runs your program and connects it to physical signals. On the Arduino Uno, the ATmega328P microcontroller can drive a pin HIGH or LOW. A pin is an electrical connection; a digital output has two intended logic states, not an arbitrary brightness.',
                 'Arduino calls your program a sketch. The Arduino framework supplies the startup code: after power-on or reset, it calls setup() once, then calls loop() repeatedly. You write these two functions instead of writing main(). A reset starts this sequence again.',
-                'Arduino sketches are compiled as C++. Your basic C knowledge still applies: statements, variables, functions, and control flow work here too. You do not need classes for these lessons. The void in void setup() and void loop() means these functions return no value.',
+                'Arduino sketches are compiled as C++. This course assumes you can read C syntax — variables, functions, if/else, loops. If you have written any C or C++, that transfers directly. You do not need to be an expert, and you do not need classes for these lessons. The void in void setup() and void loop() means these functions return no value.',
                 'The Uno already has an LED labeled L connected to digital pin 13 (D13). The Arduino constant LED_BUILTIN names this pin. In these lessons, driving D13 HIGH as an output lights that LED; LOW turns it off. You do not need a breadboard or an external LED yet.',
               ],
               takeaway: 'After each reset: setup runs once, then loop runs over and over.',

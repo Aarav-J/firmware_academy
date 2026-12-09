@@ -102,6 +102,7 @@ void loop() {
           concept: 'edge-event',
           paragraphs: [
             'Step through a sequence of readings and identify exactly which steps are new presses.',
+            'The button uses an internal pull-up resistor: HIGH means released, LOW means pressed. This is the opposite of what you might expect, but it matches the previous lesson and real hardware.',
             'Only one step in this sequence is a genuinely new press by this definition, even though several consecutive steps read LOW.',
           ],
           instruction: 'Advance through the readings one at a time and watch which steps the model marks as a new press.',
@@ -165,7 +166,7 @@ void loop() {
           kind: 'read',
           title: 'Why bounce happens',
           paragraphs: [
-            'A real mechanical switch does not close cleanly. As the metal contacts come together, they physically bounce apart and reconnect several times over a few milliseconds before settling. Electrically, this produces a rapid burst of extra HIGH-to-LOW-to-HIGH transitions — all from one physical press.',
+            'A real mechanical switch does not close cleanly. Inside a tactile switch, a small metal dome snaps down to make contact when you press it. That dome rebounds like a ball bouncing on the floor — making and breaking contact several times over a few milliseconds before it settles. Electrically, this produces a rapid burst of extra HIGH-to-LOW-to-HIGH transitions, all from one physical press.',
             'Code that reacts to every transition, like the toggle from the previous lesson, would see that burst as several separate presses instead of one. The fix is debouncing: after accepting one transition as a real press, ignore further transitions for a short window — typically tens of milliseconds, long enough to outlast the bounce but short enough not to miss a genuinely fast second press.',
             'A simple, nonblocking debounce stores the millis() timestamp of the last accepted press. On each new transition, only accept it if enough time has passed since that stored timestamp — otherwise, treat it as bounce and ignore it without updating the timestamp.',
           ],
