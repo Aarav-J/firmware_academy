@@ -27,6 +27,12 @@ export function useKeyboardShortcuts(bindings: ShortcutBindings) {
       if (event.key === 'Shift') return;
       if (event.shiftKey && /^[a-z]$/i.test(event.key)) { reset(); return; }
       const key = event.key === 'Esc' ? 'Escape' : event.key;
+      // Dialogs own keyboard input, including future modals not represented in
+      // LearningApp state. Keep Escape available for overlay dismissal.
+      if (key !== 'Escape' && document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]:not([hidden]):not([aria-hidden="true"])')) {
+        reset();
+        return;
+      }
       const candidate = prefix ? `${prefix} ${key}` : key;
       const active = current.current;
       const binding = active[candidate];
