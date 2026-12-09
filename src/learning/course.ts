@@ -1,4 +1,4 @@
-import type { Course } from './types';
+import type { Course, CourseUnit } from './types';
 import { whatIsEmbeddedUnit } from './units/what-is-embedded';
 import { circuitUnit } from './circuit-course';
 import { readInputsUnit } from './units/read-inputs';
@@ -11,6 +11,7 @@ import { talkToAnotherDeviceUnit } from './units/talk-to-another-device';
 import { storeDataAcrossResetsUnit } from './units/store-data-across-resets';
 import { finalProjectUnit } from './units/final-project';
 import { builtInLedGuide } from './hardware-guides';
+import { withUnitProject } from './unit-projects';
 
 export const arduinoCourse: Course = {
   id: 'arduino-fundamentals',
@@ -19,7 +20,7 @@ export const arduinoCourse: Course = {
     'Turn familiar C statements into a reaction-time game you can simulate first, then wire and flash on an Arduino Uno when you have the hardware.',
   audience: 'You know basic C. No electronics or embedded programming experience is needed.',
   board: 'Arduino Uno',
-  units: [
+  units: ([
     whatIsEmbeddedUnit,
     {
       id: 'meet-the-board',
@@ -287,5 +288,5 @@ void loop() {
     talkToAnotherDeviceUnit,
     storeDataAcrossResetsUnit,
     finalProjectUnit,
-  ],
+  ] satisfies CourseUnit[]).map(withUnitProject),
 };

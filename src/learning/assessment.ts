@@ -1,6 +1,7 @@
 import { pinTransitions, measurePin } from '../trace';
 import { inspectCircuit } from './circuit-model';
-import type { ExerciseStep, GoalResult, WorkbenchObservation } from './types';
+import type { ExerciseStep, ProjectStep, GoalResult, WorkbenchObservation } from './types';
+import { asExerciseStep } from './project-step';
 
 const TIMING_TOLERANCE = 0.05;
 const near = (actual: number, expected: number) => Math.abs(actual - expected) <= expected * TIMING_TOLERANCE;
@@ -34,7 +35,8 @@ function hasHexValue(text: string, hex: string): boolean {
   return new RegExp(`\\b${hex}\\b`, 'i').test(text.replace(/0x/gi, ''));
 }
 
-export function assessExercise(step: ExerciseStep, observation: WorkbenchObservation | null): GoalResult[] {
+export function assessExercise(input: ExerciseStep | ProjectStep, observation: WorkbenchObservation | null): GoalResult[] {
+  const step = asExerciseStep(input);
   const built = observation?.built === true;
   const active = built && observation !== null && (observation.state === 'running' || observation.state === 'paused');
   const text = observation?.serial ?? '';

@@ -34,7 +34,7 @@ export function decodeProgress(course: Course, raw: string | null): NormalizedPr
     const validSteps = new Set(lessons.flatMap(item => item.steps.map(part => stepKey(item.id, part.id))));
     const drafts = stringRecord(saved.drafts);
     const predictions = stringRecord(saved.predictions);
-    const exerciseKeys = new Set(lessons.flatMap(item => item.steps.filter(part => part.kind === 'exercise').map(part => stepKey(item.id, part.id))));
+    const exerciseKeys = new Set(lessons.flatMap(item => item.steps.filter(part => (part.kind === 'exercise' || part.kind === 'project')).map(part => stepKey(item.id, part.id))));
     const validPredictions = lessons.flatMap(item => item.steps.flatMap(part => {
       if (part.kind !== 'predict') return [];
       const key = stepKey(item.id, part.id);
@@ -44,7 +44,7 @@ export function decodeProgress(course: Course, raw: string | null): NormalizedPr
     const circuits: Record<string, CircuitDraft> = {};
     for (const item of lessons) {
       for (const part of item.steps) {
-        const scenario = part.kind === 'circuit' ? part.scenario : part.kind === 'exercise' ? part.hardware : undefined;
+        const scenario = part.kind === 'circuit' ? part.scenario : (part.kind === 'exercise' || part.kind === 'project') ? part.hardware : undefined;
         const key = stepKey(item.id, part.id);
         if (scenario && Object.hasOwn(storedCircuits, key)) circuits[key] = decodeCircuitDraft(scenario, storedCircuits[key]);
       }

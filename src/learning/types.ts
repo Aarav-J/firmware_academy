@@ -79,6 +79,17 @@ export type ExerciseStep = {
   analogInput?: { pin: number; label: string; min: number; max: number };
   serialCommands?: { label: string; char: string }[];
 };
+export type ProjectStep = {
+  kind: 'project';
+  id: string;
+  title: string;
+  description: string;
+  starterCode: string;
+  hardware?: CircuitScenario;
+  goals: ExerciseGoal[];
+  artifactTitle: string;
+  artifactShareCaption: string;
+};
 export type CircuitStep = {
   id: string;
   kind: 'circuit';
@@ -88,7 +99,7 @@ export type CircuitStep = {
   goals: CircuitGoal[];
   hints: string[];
 };
-export type LessonStep = ReadStep | ExploreStep | PredictStep | ExerciseStep | CircuitStep;
+export type LessonStep = ReadStep | ExploreStep | PredictStep | ExerciseStep | CircuitStep | ProjectStep;
 export type Lesson = {
   id: string;
   title: string;

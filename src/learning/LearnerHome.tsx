@@ -63,7 +63,7 @@ export function LearnerHome({ course, progress, xp, completedLessons, onContinue
   const unitIndex = currentUnit ? course.units.indexOf(currentUnit) : -1;
   const lessonIndex = currentLesson && currentUnit ? currentUnit.lessons.indexOf(currentLesson) : -1;
   const stepIndex = currentLesson && currentStep ? currentLesson.steps.indexOf(currentStep) : 0;
-  const stepLabel = currentStep ? ({ read: 'Learn', explore: 'Visual', predict: 'Test', circuit: 'Practice', exercise: 'Build' } as const)[currentStep.kind] : 'Learn';
+  const stepLabel = currentStep ? ({ read: 'Learn', explore: 'Visual', predict: 'Test', circuit: 'Practice', exercise: 'Build', project: 'Capstone' } as const)[currentStep.kind] : 'Learn';
 
   const arduinoPct = lessons.length ? Math.round(completedLessons / lessons.length * 100) : 0;
   const { level, current, total } = levelFromXp(xp);

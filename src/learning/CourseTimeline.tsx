@@ -110,7 +110,7 @@ export function CourseTimeline({ course, progress, onOpenLesson, signedOut = fal
                     <span className="ct-unit-num">{String(unitIndex + 1).padStart(2, '0')}</span>
                     <span className="ct-unit-heading">
                       <span className="ct-unit-title">{unit.title}</span>
-                      <span className="ct-unit-meta">{available ? `${unit.lessons.length} lessons · ${unit.lessons.filter(lesson => lesson.steps.some(step => step.kind === 'exercise' || step.kind === 'circuit')).length} exercises` : unit.description}</span>
+                      <span className="ct-unit-meta">{available ? `${unit.lessons.length} lessons · ${unit.lessons.filter(lesson => lesson.steps.some(step => step.kind === 'exercise' || step.kind === 'project' || step.kind === 'circuit')).length} exercises` : unit.description}</span>
                     </span>
                     <span className="ct-unit-progress-track"><span style={{ width: `${unitPct}%` }} /></span>
                     <span className={`ct-unit-status ct-unit-status-${status.replace(/\s+/g, '-').toLowerCase()}`}>{status}</span>
