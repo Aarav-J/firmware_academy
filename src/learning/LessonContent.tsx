@@ -7,6 +7,32 @@ import { HardwareDiagramView } from './hardware-diagrams';
 import { AnalogInputExplainer, BlockingDelayExplainer, DebounceExplainer, DutyCycleExplainer, EdgeEventExplainer, EepromPersistenceExplainer, HysteresisExplainer, I2cTransactionExplainer, InterruptHandlerExplainer, MillisTimingExplainer, PullUpInputExplainer, SerialTraceExplainer, SpiTransferExplainer, StateMachineExplainer, UartProtocolExplainer } from './explainers';
 import './lesson-content.css';
 
+/** Deterministic Fisher-Yates using a seeded 32-bit mulberry PRNG so each question
+ * gets a stable but varied order per learner session; the same step always shuffles
+ * the same way so refresh doesn't move answers around.
+ */
+export function shuffleOptions<T>(options: readonly T[], seed: string): T[] {
+  let hash = 2166136261;
+  for (let index = 0; index < seed.length; index += 1) {
+    hash ^= seed.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  let state = hash >>> 0;
+  const random = () => {
+    state |= 0;
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const copy = options.slice();
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(random() * (index + 1));
+    [copy[index], copy[swap]] = [copy[swap], copy[index]];
+  }
+  return copy;
+}
+
 function BoardOutput({ high, configured = true }: { high: boolean; configured?: boolean }) {
   return (
     <div className="lc-board-output">
@@ -238,7 +264,7 @@ export function LessonContent({ lesson, step, answer, onAnswer }: { lesson: Less
       {step.kind === 'predict' && <>
         <fieldset className="lc-prediction" aria-describedby={selection ? feedbackId : undefined}>
           <legend>{step.prompt}</legend>
-          <div className="lc-options">{step.options.map((option, index) => {
+          <div className="lc-options">{shuffleOptions(step.options, `${lesson.id}/${step.id}`).map((option, index) => {
             const isSelected = answer === option.id;
             const isCorrectOption = option.id === step.answerId;
             const keyClass = !selection ? '' : isCorrectOption ? ' lc-option-key-correct' : isSelected ? ' lc-option-key-wrong' : '';
