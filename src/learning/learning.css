@@ -336,3 +336,7 @@
 
 .academy-navigation a .academy-nav-label { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) { .academy-navigation a .academy-nav-label { display: none; } }
+
+.academy-navigation-compact { padding: 3px; gap: 1px; }
+.academy-navigation-compact a { height: 26px; padding: 0 10px; }
+.academy-navigation-compact a .academy-nav-label { display: none; }

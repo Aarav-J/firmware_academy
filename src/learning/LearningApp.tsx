@@ -293,6 +293,7 @@ export default function LearningApp() {
       {lesson && step ? (
         <header className="academy-lesson-header">
           <a className="academy-wordmark" href={authUser ? '#/home' : '#/course'} aria-label={authUser ? 'Back to Home' : 'Back to Arduino fundamentals'}><span className="academy-diamond" aria-hidden="true" /><strong>firmware<span>/academy</span></strong></a>
+          <nav aria-label="Main navigation" className="academy-navigation academy-navigation-compact">{authUser && <a href="#/home" aria-current={route.view === 'home' ? 'page' : undefined} title="Home"><Lightbulb size={16} /></a>}<a href={activeLessonLink?.href ?? '#/course'} aria-current="page" title={activeLessonLink?.title ?? 'Course'}><BookOpen size={16} /></a><a href="#/projects" title="Projects"><Code size={16} /></a></nav>
           <button ref={outlineButton} className="icon-button academy-outline-toggle" aria-label="Course outline" title="Course outline" aria-expanded={outlineOpen} aria-controls="academy-outline" onClick={() => setOutlineOpen(value => !value)}><List size={18} /></button>
           <strong className="academy-lesson-title" title={lesson.title}>{lesson.title}</strong>
           <nav className="academy-step-timeline" aria-label="Lesson steps">
@@ -308,7 +309,7 @@ export default function LearningApp() {
       ) : route.view === 'landing' ? null : (
         <header className="academy-header">
           <a className="academy-wordmark" href={authUser ? '#/home' : '#/'} aria-label="Firmware Academy home"><span className="academy-diamond" aria-hidden="true" /><strong>firmware<span>/academy</span></strong></a>
-          <nav aria-label="Main navigation" className="academy-navigation">{authUser && <a href="#/home" aria-current={route.view === 'home' ? 'page' : undefined}><Lightbulb size={17} />Home</a>}{activeLessonLink && <a href={activeLessonLink.href} aria-current={route.view === 'lesson' ? 'page' : undefined} title={activeLessonLink.title}><BookOpen size={17} /><span className="academy-nav-label">{activeLessonLink.label}</span></a>}<a href="#/course" aria-current={route.view === 'course' ? 'page' : undefined}><BookOpen size={17} />Learn</a><a href="#/projects" aria-current={route.view === 'projects' || route.view === 'project' ? 'page' : undefined}><Code size={17} />Projects</a></nav>
+          <nav aria-label="Main navigation" className="academy-navigation">{authUser && <a href="#/home" aria-current={route.view === 'home' ? 'page' : undefined}><Lightbulb size={17} />Home</a>}{activeLessonLink ? <a href={activeLessonLink.href} aria-current={route.view === 'lesson' ? 'page' : undefined} title={activeLessonLink.title}><BookOpen size={17} /><span className="academy-nav-label">{activeLessonLink.label}</span></a> : <a href="#/course" aria-current={route.view === 'course' ? 'page' : undefined}><BookOpen size={17} />Learn</a>}<a href="#/projects" aria-current={route.view === 'projects' || route.view === 'project' ? 'page' : undefined}><Code size={17} />Projects</a></nav>
           {themeButton}
           {authMenu}
         </header>
