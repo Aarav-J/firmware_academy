@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { ArrowClockwise, ArrowCounterClockwise, CaretRight, Pause, Play } from '@phosphor-icons/react';
+import { ArrowClockwise, ArrowCounterClockwise, CaretLeft, CaretRight, Pause, Play } from '@phosphor-icons/react';
 
 function Led({ on, label }: { on: boolean; label: string }) {
   return <div className="lc-led-output"><span className={`lc-led${on ? ' lc-led-on' : ''}`} aria-hidden="true" /><span>{label}: <strong>{on ? 'ON' : 'OFF'}</strong></span></div>;
