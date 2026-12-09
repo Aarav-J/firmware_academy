@@ -294,7 +294,8 @@ export default function LearningApp() {
         <header className="academy-lesson-header">
           <a className="academy-wordmark" href={authUser ? '#/home' : '#/course'} aria-label={authUser ? 'Back to Home' : 'Back to Arduino fundamentals'}><span className="academy-diamond" aria-hidden="true" /><strong>firmware<span>/academy</span></strong></a>
           <nav aria-label="Main navigation" className="academy-navigation academy-navigation-compact">{authUser && <a href="#/home" aria-current={route.view === 'home' ? 'page' : undefined} title="Home"><Lightbulb size={16} /></a>}<a href={activeLessonLink?.href ?? '#/course'} aria-current="page" title={activeLessonLink?.title ?? 'Course'}><BookOpen size={16} /></a><a href="#/projects" title="Projects"><Code size={16} /></a></nav>
-          <button ref={outlineButton} className="icon-button academy-outline-toggle" aria-label="Course outline" title="Course outline" aria-expanded={outlineOpen} aria-controls="academy-outline" onClick={() => setOutlineOpen(value => !value)}><List size={18} /></button>
+          <a href="#/course" className="academy-back-to-course" title="Back to course"><ArrowLeft size={15} /><span>Course</span></a>
+          <button ref={outlineButton} className="icon-button academy-outline-toggle" aria-label="Unit outline" title="Unit outline" aria-expanded={outlineOpen} aria-controls="academy-outline" onClick={() => setOutlineOpen(value => !value)}><List size={18} /></button>
           <strong className="academy-lesson-title" title={lesson.title}>{lesson.title}</strong>
           <nav className="academy-step-timeline" aria-label="Lesson steps">
             {lesson.steps.map((part, index) => {
