@@ -495,7 +495,7 @@ function DailyChallengeRoute({ challenge, userId, dark, completed, onHome }: { c
   </>;
 }
 
-function ExerciseView({ lesson, step: input, eyebrow, source, circuit, dark, onSourceChange, onCircuitChange, onContinue, onBack, assess = assessExercise, onObserve, onCheck, dailyChallenge = false, variant = 'guided', onVariantChange, hintsRevealed = false, onHintReveal }: {
+export function ExerciseView({ lesson, step: input, eyebrow, source, circuit, dark, onSourceChange, onCircuitChange, onContinue, onBack, assess = assessExercise, onObserve, onCheck, dailyChallenge = false, variant = 'guided', onVariantChange, hintsRevealed = false, onHintReveal }: {
   lesson: Lesson;
   step: ExerciseStep | ProjectStep;
   eyebrow: string;

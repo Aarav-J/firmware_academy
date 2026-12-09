@@ -53,8 +53,29 @@
 }
 
 /* Lesson explainer uses the analyzer look but stays compact. */
-.lc-edge-analyzer { padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); max-width: 620px; margin-inline: auto; }
-.lc-edge-analyzer .la-signals { align-items: stretch; }
-.lc-edge-plot { height: 90px; cursor: default; }
-.lc-edge-footer { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); font: 10px var(--code-font); color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
-.lc-edge-footer output { color: var(--text); font-variant-numeric: tabular-nums; margin-left: 6px; }
+.lc-edge-analyzer { padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.lc-edge-analyzer .la-signals { grid-template-columns: 82px minmax(0, 1fr); align-items: stretch; }
+.lc-edge-analyzer .la-labels > span { height: 32px; font-size: 11px; }
+.lc-edge-analyzer .la-labels > div { height: 80px; }
+.lc-edge-analyzer .la-labels strong { font-size: 13px; }
+.lc-edge-analyzer .la-labels small { font-size: 11px; }
+.lc-edge-analyzer .lc-edge-plot { height: auto; aspect-ratio: 640 / 120; cursor: default; }
+.lc-edge-selection { fill: var(--accent-soft); pointer-events: none; }
+.lc-edge-explanation { margin: 16px 0 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.lc-edge-explanation strong { color: var(--text); font-weight: 600; }
+@media (max-width: 600px) {
+  .lc-edge-analyzer { padding: 12px; }
+  .lc-edge-analyzer .la-signals { grid-template-columns: 52px minmax(0, 1fr); gap: 6px; }
+  .lc-edge-analyzer .la-labels small { font-size: 10px; white-space: normal; }
+}
+.lc-edge-variables { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 18px 0 0; padding: 18px 0 0; border-top: 1px solid var(--border); }
+.lc-edge-variables > div { padding: 0 16px; border-inline-start: 1px solid var(--border); }
+.lc-edge-variables > div:first-child { padding-inline-start: 0; border-inline-start: 0; }
+.lc-edge-variables dt { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.lc-edge-variables dd { margin: 6px 0 0; color: var(--text); font: 500 22px/1.25 var(--code-font); font-variant-numeric: tabular-nums; }
+.lc-edge-variables .is-event dd { color: var(--success); }
+@media (max-width: 480px) {
+  .lc-edge-variables { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 0; }
+  .lc-edge-variables > div:nth-child(3) { padding-inline-start: 0; border-inline-start: 0; }
+  .lc-edge-variables dd { font-size: 20px; }
+}

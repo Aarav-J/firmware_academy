@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import '../components/LogicAnalyzer.css';
 import { ArrowClockwise, ArrowCounterClockwise, CaretLeft, CaretRight, Pause, Play } from '@phosphor-icons/react';
 
 function Led({ on, label }: { on: boolean; label: string }) {
@@ -47,16 +48,15 @@ export function EdgeEventExplainer() {
 
   // Match the production analyzer's viewBox conventions: axis + signal row.
   const width = 640;
-  const axisHeight = 22;
-  const rowHeight = 48;
+  const axisHeight = 28;
+  const rowHeight = 92;
   const stepWidth = width / length;
-  const yHigh = axisHeight + 12;
-  const yLow = axisHeight + rowHeight - 12;
+  const yHigh = axisHeight + 25;
+  const yLow = axisHeight + rowHeight - 16;
   let path = `M 0 ${EDGE_SEQUENCE[0] ? yHigh : yLow}`;
   for (let idx = 0; idx < length; idx += 1) {
     const y = EDGE_SEQUENCE[idx] ? yHigh : yLow;
     const nextY = idx + 1 < length ? (EDGE_SEQUENCE[idx + 1] ? yHigh : yLow) : y;
-    const x1 = idx * stepWidth;
     const x2 = (idx + 1) * stepWidth;
     path += ` L ${x2} ${y}`;
     if (nextY !== y) path += ` L ${x2} ${nextY}`;
@@ -71,8 +71,9 @@ export function EdgeEventExplainer() {
             <span>STEP</span>
             <div><strong>D2</strong><small>Button input</small></div>
           </div>
-          <svg className="la-waveform lc-edge-plot" viewBox={`0 0 ${width} ${axisHeight + rowHeight}`} preserveAspectRatio="none" role="img" aria-label={`Digital reading sequence, step ${index + 1} of ${length}`}>
+          <svg className="la-waveform lc-edge-plot" viewBox={`0 0 ${width} ${axisHeight + rowHeight}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`Digital reading sequence, step ${index + 1} of ${length}. HIGH means released; LOW means pressed.`}>
             <rect className="la-axis" x="0" y="0" width={width} height={axisHeight} />
+            <rect className="lc-edge-selection" x={index * stepWidth} y="0" width={stepWidth} height={axisHeight + rowHeight} />
             {EDGE_SEQUENCE.map((_, idx) => (
               <g key={`tick-${idx}`}>
                 <line className="la-grid" x1={(idx + 1) * stepWidth} x2={(idx + 1) * stepWidth} y1={axisHeight} y2={axisHeight + rowHeight} />
@@ -93,12 +94,16 @@ export function EdgeEventExplainer() {
             <line className="la-cursor-line" x1={playheadX} x2={playheadX} y1={axisHeight} y2={axisHeight + rowHeight} />
           </svg>
         </div>
-        <div className="la-footer lc-edge-footer">
-          <span>Prev <output>{previous ? 'HIGH' : 'LOW'}</output></span>
-          <span>Current <output>{current ? 'HIGH' : 'LOW'}</output></span>
-          <span>{isNewPress ? 'Event: HIGH→LOW' : 'No new event'}</span>
-          <span>Presses <output>{pressesSoFar}</output></span>
-        </div>
+        <p className="lc-edge-explanation" role="status" aria-live="polite">
+          <strong>{isNewPress ? 'New press detected.' : current === 0 ? 'Button is still held.' : previous === 0 ? 'Button released.' : 'Button is released.'}</strong>{' '}
+          {isNewPress ? 'HIGH changed to LOW. Count one press.' : current === 0 ? 'LOW stayed LOW. Holding the button does not count as another press.' : previous === 0 ? 'LOW changed to HIGH. A release does not count as a press.' : 'HIGH stayed HIGH. No press to count.'}
+        </p>
+        <dl className="lc-edge-variables" aria-label="Live variables">
+          <div><dt>Previous reading</dt><dd>{previous ? 'HIGH' : 'LOW'}</dd></div>
+          <div><dt>Current reading</dt><dd>{current ? 'HIGH' : 'LOW'}</dd></div>
+          <div className={isNewPress ? 'is-event' : undefined}><dt>New press?</dt><dd>{isNewPress ? 'Yes' : 'No'}</dd></div>
+          <div><dt>Press count</dt><dd>{pressesSoFar}</dd></div>
+        </dl>
       </section>
       <div className="lc-transport-row">
         <p className="lc-narration">Step {index + 1} of {length}</p>
@@ -108,7 +113,7 @@ export function EdgeEventExplainer() {
           <button className="icon-button" aria-label="Next reading" disabled={index >= length - 1} onClick={() => setIndex(value => Math.min(value + 1, length - 1))}><CaretRight size={16} aria-hidden="true" /></button>
         </div>
       </div>
-      <p className="lc-footnote">Counting every LOW reading would count one press as many events. Only the HIGH-to-LOW transition (marked T) is the event.</p>
+      <p className="lc-footnote">White line = current reading · Green T = HIGH-to-LOW transition (a new press). HIGH means released; LOW means pressed.</p>
     </div>
   );
 }

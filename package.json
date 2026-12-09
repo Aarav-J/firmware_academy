@@ -16,7 +16,8 @@
     "test:native": "FIRMWARE_COMPILER_MODE=native npm test",
     "test": "node scripts/test.mjs",
     "test:node": "tsx --test tests/*.test.ts",
-    "test:unit": "vitest run --config vitest.config.ts"
+    "test:unit": "vitest run --config vitest.config.ts",
+    "review:capture": "playwright test --config playwright.review.config.ts"
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",
@@ -31,6 +32,7 @@
     "rp2040js": "^1.2.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
