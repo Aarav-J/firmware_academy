@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { ArrowClockwise, ArrowCounterClockwise, CaretLeft, CaretRight, Pause, Play } from '@phosphor-icons/react';
+import { ArrowClockwise, ArrowCounterClockwise, CaretRight, Pause, Play } from '@phosphor-icons/react';
 
 function Led({ on, label }: { on: boolean; label: string }) {
   return <div className="lc-led-output"><span className={`lc-led${on ? ' lc-led-on' : ''}`} aria-hidden="true" /><span>{label}: <strong>{on ? 'ON' : 'OFF'}</strong></span></div>;
@@ -38,68 +38,23 @@ export function PullUpInputExplainer() {
 const EDGE_SEQUENCE = [1, 1, 0, 0, 0, 1, 1, 0, 1, 1] as const;
 export function EdgeEventExplainer() {
   const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const length = EDGE_SEQUENCE.length;
   const current = EDGE_SEQUENCE[index];
   const previous = index > 0 ? EDGE_SEQUENCE[index - 1] : 1;
   const isNewPress = previous === 1 && current === 0;
-  const transitions = EDGE_SEQUENCE.reduce<number[]>((acc, value, idx) => (idx > 0 && EDGE_SEQUENCE[idx - 1] === 1 && value === 0 ? [...acc, idx] : acc), []);
-  const pressesSoFar = transitions.filter(step => step <= index).length;
-  useEffect(() => {
-    if (!playing) return;
-    if (index >= length - 1) { setPlaying(false); return; }
-    const timer = setTimeout(() => setIndex(value => Math.min(value + 1, length - 1)), 650);
-    return () => clearTimeout(timer);
-  }, [playing, index, length]);
-  const columnWidth = 100 / length;
-  const playheadLeft = columnWidth * (index + 0.5);
   return (
     <div className="lc-explainer">
-      <div className="lc-diagram-stage lc-edge-stage">
-        <div className="lc-edge-waveform" role="img" aria-label={`Digital reading sequence, step ${index + 1} of ${length}`}>
-          <svg viewBox={`0 0 ${length * 40} 72`} preserveAspectRatio="none">
-            <line x1="0" y1="18" x2={length * 40} y2="18" className="lc-edge-gridline" strokeDasharray="3 4" />
-            <line x1="0" y1="54" x2={length * 40} y2="54" className="lc-edge-gridline" strokeDasharray="3 4" />
-            {EDGE_SEQUENCE.map((value, idx) => {
-              const next = EDGE_SEQUENCE[idx + 1];
-              const y = value ? 18 : 54;
-              const nextY = next === undefined ? y : next ? 18 : 54;
-              const x1 = idx * 40;
-              const x2 = (idx + 1) * 40;
-              const active = idx <= index;
-              const className = `lc-edge-trace${active ? ' is-active' : ''}`;
-              return (
-                <g key={idx}>
-                  <line x1={x1} y1={y} x2={x2} y2={y} className={className} />
-                  {next !== undefined && <line x1={x2} y1={y} x2={x2} y2={nextY} className={className} />}
-                </g>
-              );
-            })}
-            {transitions.map(step => <circle key={step} cx={step * 40} cy="54" r={step <= index ? 7 : 5} className={`lc-edge-marker${step <= index ? ' is-active' : ''}`} />)}
-          </svg>
-          <div className="lc-edge-ticks">
-            {EDGE_SEQUENCE.map((value, idx) => (
-              <button type="button" key={idx} className={`lc-edge-tick${idx === index ? ' is-current' : ''}${idx < index ? ' is-past' : ''}`} onClick={() => { setPlaying(false); setIndex(idx); }} aria-label={`Jump to step ${idx + 1}, reading ${value ? 'HIGH' : 'LOW'}`}>
-                <span className="lc-edge-tick-value">{value ? 'H' : 'L'}</span>
-                <span className="lc-edge-tick-index">{idx + 1}</span>
-              </button>
-            ))}
-          </div>
-          <div className="lc-edge-playhead" style={{ left: `${playheadLeft}%` }} aria-hidden="true" />
+      <div className="lc-diagram-stage">
+        <div className="lc-edge-pair">
+          <div><span>previous reading</span><strong>{previous ? 'HIGH' : 'LOW'}</strong></div>
+          <div><span>current reading</span><strong>{current ? 'HIGH' : 'LOW'}</strong></div>
         </div>
-        <div className="lc-edge-readout" role="status">
-          <div className="lc-edge-stat"><span>Previous</span><strong>{previous ? 'HIGH' : 'LOW'}</strong></div>
-          <div className={`lc-edge-event${isNewPress ? ' is-firing' : ''}`}>{isNewPress ? 'New press detected' : current === 0 ? 'Still pressed' : 'Idle / released'}</div>
-          <div className="lc-edge-stat"><span>Current</span><strong>{current ? 'HIGH' : 'LOW'}</strong></div>
-        </div>
+        <p className="lc-narration" role="status">{isNewPress ? 'This step is a new press: the reading just changed from HIGH to LOW.' : current === 0 ? 'Still pressed: the reading is LOW, same as the previous step — not a new event.' : 'Released or idle: the reading is HIGH.'}</p>
       </div>
       <div className="lc-transport-row">
-        <p className="lc-narration">Step {index + 1} of {length} · {pressesSoFar} {pressesSoFar === 1 ? 'press' : 'presses'} counted</p>
+        <p className="lc-narration">Step {index + 1} of {EDGE_SEQUENCE.length}</p>
         <div className="lc-transport-controls">
-          <button className="secondary-button" onClick={() => { setPlaying(false); setIndex(0); }}><ArrowCounterClockwise size={16} aria-hidden="true" />Reset</button>
-          <button className="secondary-button" onClick={() => { setPlaying(false); setIndex(value => Math.max(0, value - 1)); }} disabled={index === 0} aria-label="Previous step"><CaretLeft size={16} aria-hidden="true" /></button>
-          <button className="primary-button" onClick={() => { if (index >= length - 1) { setIndex(0); setPlaying(true); } else { setPlaying(value => !value); } }} aria-label={playing ? 'Pause playback' : 'Play through sequence'}>{playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} weight="fill" aria-hidden="true" />}{playing ? 'Pause' : index >= length - 1 ? 'Replay' : 'Play'}</button>
-          <button className="secondary-button" onClick={() => { setPlaying(false); setIndex(value => Math.min(length - 1, value + 1)); }} disabled={index >= length - 1} aria-label="Next step"><CaretRight size={16} aria-hidden="true" /></button>
+          <button className="secondary-button" onClick={() => setIndex(0)}><ArrowCounterClockwise size={16} aria-hidden="true" />Reset</button>
+          <button className="icon-button" aria-label="Next reading" disabled={index >= EDGE_SEQUENCE.length - 1} onClick={() => setIndex(value => Math.min(value + 1, EDGE_SEQUENCE.length - 1))}><CaretRight size={16} aria-hidden="true" /></button>
         </div>
       </div>
       <p className="lc-footnote">Counting every LOW reading would count one press as many events. Only the HIGH-to-LOW transition is the event.</p>
