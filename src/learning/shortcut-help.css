@@ -1,0 +1,15 @@
+.academy-shortcut-help { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); color: var(--text); background: var(--surface); }
+.academy-shortcut-help::backdrop { background: #0008; }
+.academy-shortcut-body { position: relative; padding: 40px 32px 28px; }
+.academy-shortcut-close { position: absolute; top: 10px; right: 10px; }
+.academy-shortcut-body h2 { margin: 0 24px 14px 0; font-size: 26px; line-height: 1.2; letter-spacing: -.025em; }
+.academy-shortcut-body p { color: var(--muted); font-size: 14px; line-height: 1.7; margin: 0 0 22px; }
+.academy-shortcut-body section + section { margin-top: 22px; }
+.academy-shortcut-body h3 { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
+.academy-shortcut-body dl { margin: 0; }
+.academy-shortcut-body dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-block: 5px; font-size: 14px; line-height: 1.6; }
+.academy-shortcut-body dd { flex-shrink: 0; margin: 0; }
+.academy-shortcut-body kbd { display: inline-block; min-width: 24px; padding: 0 5px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-sunken); font-family: var(--code-font); text-align: center; }
+.academy-shortcut-then { color: var(--muted); font-size: 12px; }
+.academy-landing-shortcuts { position: fixed; bottom: 16px; right: 16px; z-index: 10; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+@media (max-width: 480px) { .academy-shortcut-body { padding: 40px 22px 24px; } .academy-shortcut-body h2 { font-size: 24px; } }
