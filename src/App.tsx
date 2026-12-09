@@ -26,6 +26,7 @@ import { SavedProjectsPanel } from './components/SavedProjectsPanel';
 import { Breadboard } from './components/Breadboard';
 import type { LearningWorkspace } from './learning/types';
 import { ExerciseHardware } from './learning/ExerciseHardware';
+import { downloadSourceFile } from './download';
 import './workbench.css';
 import './learning/output-drawer.css';
 
@@ -457,9 +458,7 @@ export default function App({ learning, project, darkMode, paneDivider }: { lear
 
   function downloadSource() {
     if (!file) return;
-    const url = URL.createObjectURL(new Blob([editorContent], { type: 'text/plain' }));
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = file.path.split('/').at(-1)!; anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadSourceFile(editorContent, file.path.split('/').at(-1)!);
   }
 
   function downloadHex() {

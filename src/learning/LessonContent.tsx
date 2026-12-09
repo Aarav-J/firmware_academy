@@ -183,7 +183,7 @@ export function LessonContent({ lesson, step, answer, onAnswer }: { lesson: Less
   const titleId = useId();
   const feedbackId = useId();
   const [mode, setMode] = useState<'lesson' | 'hardware'>('lesson');
-  if (step.kind === 'exercise' || step.kind === 'circuit') return null;
+  if (step.kind === 'exercise' || step.kind === 'project' || step.kind === 'circuit') return null;
   const hardware = 'hardware' in step ? step.hardware : undefined;
   const selection = step.kind === 'predict' ? step.options.find(option => option.id === answer) : undefined;
   const correct = step.kind === 'predict' && selection?.id === step.answerId;

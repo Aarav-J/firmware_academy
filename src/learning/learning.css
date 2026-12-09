@@ -93,6 +93,8 @@
 .academy-completion-summary { display: flex; flex-direction: column; gap: 8px; margin: 36px 0; padding: 26px 0; border-block: 1px solid var(--border); font-size: 15px; line-height: 1.7; }
 .academy-completion-summary > span { color: var(--muted); font-size: 14px; }
 .academy-completion > .primary-button { min-height: 46px; margin-right: 14px; font-size: 14px; }
+.academy-capstone-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.academy-completion .academy-share-caption { font-size: 14px; overflow-wrap: anywhere; user-select: text; }
 .academy-workspace-loading { min-height: 300px; padding: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-content: start; }
 .academy-workspace-loading > div { height: 180px; border-radius: var(--radius-md); background: var(--surface-sunken); }
 .academy-workspace-loading > p { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
