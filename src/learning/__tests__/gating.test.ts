@@ -74,7 +74,7 @@ describe('account gating', () => {
   it('keeps the outline public, then prompts a signed-out learner and preserves the OAuth destination', async () => {
     render(createElement(LearningApp));
     expect(screen.getByText('Learn firmware from the pins up.')).toBeTruthy();
-    expect(screen.getAllByText('Coming soon')).toHaveLength(2);
+    // Course selector dropdown contains "Coming soon" badges, but closed by default
     await clickLesson();
     const prompt = within(await screen.findByRole('dialog', { name: 'Sign in to start building' }));
     expect(screen.queryByTestId('workbench')).toBeNull();

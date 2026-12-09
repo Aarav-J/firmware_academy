@@ -1,4 +1,5 @@
-import { ArrowRight, BookOpen, CaretDown, Check, CheckCircle, Code, Cpu, Lightbulb, Path, SlidersHorizontal } from '@phosphor-icons/react';
+import { ArrowRight, BookOpen, CaretDown, Check, CheckCircle, Code, Cpu, Lightbulb, Lock, Path, SlidersHorizontal } from '@phosphor-icons/react';
+import { useRef, useState, useEffect } from 'react';
 import { stepKey } from './types';
 import type { Course, LearningProgress, Lesson, LessonStep } from './types';
 import './course-timeline.css';
@@ -11,19 +12,83 @@ const stepKinds: { kind: LessonStep['kind']; label: string; Icon: typeof BookOpe
   { kind: 'exercise', label: 'Code', Icon: Code },
 ];
 
-type TrackCard = {
-  n: string;
+type CourseOption = {
+  id: string;
   title: string;
   board: string;
   blurb: string;
-  topics: string[];
   locked: boolean;
 };
 
-const LOCKED_TRACKS: TrackCard[] = [
-  { n: '02', title: 'Bare-metal STM32', board: 'STM32F4 Discovery', blurb: 'Drop the libraries. Configure clocks, GPIO and peripherals by writing registers directly.', topics: ['RCC', 'GPIO', 'NVIC', 'UART', 'SPI', 'I2C', 'DMA'], locked: true },
-  { n: '03', title: 'Zephyr RTOS on STM32', board: 'STM32F4 Discovery', blurb: 'Devicetree, threads and the driver model. Build firmware the way production teams do.', topics: ['west', 'Devicetree', 'Kconfig', 'k_thread', 'k_sem', 'sensor API'], locked: true },
+const ALL_COURSES: CourseOption[] = [
+  { id: 'arduino', title: 'Arduino Uno', board: 'ATmega328P', blurb: 'Turn familiar C statements into a reaction-time game you can simulate first, then wire and flash on an Arduino Uno.', locked: false },
+  { id: 'stm32', title: 'Bare-metal STM32', board: 'STM32F4 Discovery', blurb: 'Drop the libraries. Configure clocks, GPIO and peripherals by writing registers directly.', locked: true },
+  { id: 'zephyr', title: 'Zephyr RTOS on STM32', board: 'STM32F4 Discovery', blurb: 'Devicetree, threads and the driver model. Build firmware the way production teams do.', locked: true },
 ];
+
+function CourseSelector({ courses, currentId, coursePct }: { courses: CourseOption[]; currentId: string; coursePct: number }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const current = courses.find(c => c.id === currentId) ?? courses[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const handleEscape = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [open]);
+
+  return (
+    <div className="ct-course-selector" ref={ref}>
+      <button
+        className="ct-course-toggle"
+        type="button"
+        onClick={() => setOpen(v => !v)}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+      >
+        <span className="ct-course-toggle-content">
+          <span className="ct-course-toggle-title">{current.title}</span>
+          <span className="ct-course-toggle-board">{current.board}</span>
+        </span>
+        <span className="ct-course-toggle-progress">
+          <span className="ct-course-toggle-pct">{coursePct}%</span>
+          <span className="ct-course-toggle-track"><span style={{ width: `${coursePct}%` }} /></span>
+        </span>
+        <CaretDown size={16} className={`ct-course-toggle-caret${open ? ' ct-open' : ''}`} />
+      </button>
+      {open && (
+        <ul className="ct-course-menu" role="listbox" aria-label="Select a course">
+          {courses.map((c, i) => (
+            <li key={c.id} role="option" aria-selected={c.id === currentId} aria-disabled={c.locked}>
+              <button
+                className={`ct-course-option${c.id === currentId ? ' ct-course-option-current' : ''}${c.locked ? ' ct-course-option-locked' : ''}`}
+                type="button"
+                disabled={c.locked}
+                onClick={() => { if (!c.locked) setOpen(false); }}
+              >
+                <span className="ct-course-option-num">{String(i + 1).padStart(2, '0')}</span>
+                <span className="ct-course-option-content">
+                  <strong>{c.title}</strong>
+                  <span>{c.board}</span>
+                </span>
+                {c.locked && <span className="ct-course-option-badge"><Lock size={12} /> Coming soon</span>}
+                {c.id === currentId && <Check size={16} className="ct-course-option-check" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 export function CourseTimeline({ course, progress, onOpenLesson, signedOut = false }: {
   course: Course;
@@ -53,29 +118,7 @@ export function CourseTimeline({ course, progress, onOpenLesson, signedOut = fal
         <p>Three tracks on one path: start with the Arduino core, then drop to bare-metal registers and RTOS on STM32. Every unit pairs an interactive explanation with an exercise that compiles and runs on a real simulated chip.</p>
       </header>
 
-      <div className="ct-cards">
-        <div className="ct-card ct-card-live">
-          <div className="ct-card-top"><span>COURSE 01</span><span>ATmega328P</span></div>
-          <div className="ct-card-title">{course.board}</div>
-          <p className="ct-card-blurb">{course.description}</p>
-          <div className="ct-card-topics"><span>digitalWrite</span><span>millis()</span><span>Serial</span><span>attachInterrupt</span><span>analogRead</span><span>Wire</span></div>
-          <div className="ct-card-progress">
-            <div className="ct-card-progress-track"><div style={{ width: `${coursePct}%` }} /></div>
-            <span className="ct-card-progress-label">{coursePct}% complete · {course.units.length} units</span>
-          </div>
-        </div>
-        {LOCKED_TRACKS.map(track => (
-          <div className="ct-card ct-card-locked" key={track.title} aria-disabled="true">
-            <div className="ct-card-top"><span>COURSE {track.n}</span><span>{track.board}</span></div>
-            <div className="ct-card-title">{track.title}</div>
-            <p className="ct-card-blurb">{track.blurb}</p>
-            <div className="ct-card-topics">{track.topics.map(topic => <span key={topic}>{topic}</span>)}</div>
-            <div className="ct-card-progress">
-              <span className="ct-card-locked-badge">Coming soon</span>
-            </div>
-          </div>
-        ))}
-      </div>
+      <CourseSelector courses={ALL_COURSES} currentId="arduino" coursePct={coursePct} />
 
       {currentLesson && (
         <div className="ct-start">
