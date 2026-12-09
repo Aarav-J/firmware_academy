@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { ArrowCounterClockwise, ArrowLeft, ArrowRight, BookOpen, CaretDown, CheckCircle, Code, GithubLogo, GoogleLogo, Lightbulb, List, Moon, Pause, Play, SignOut, Sun, UserCircle, X } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowLeft, ArrowRight, BookOpen, CaretDown, CheckCircle, Code, GithubLogo, GoogleLogo, Lightbulb, List, Moon, Pause, Play, Question, SignOut, Sun, UserCircle, X } from '@phosphor-icons/react';
 import { arduinoCourse } from './course';
 import { CourseTimeline } from './CourseTimeline';
 import { LessonContent } from './LessonContent';
@@ -10,6 +10,8 @@ import { PaneDivider } from './PaneDivider';
 import { Landing } from './Landing';
 import { LearnerHome } from './LearnerHome';
 import { SignInPrompt } from './SignInPrompt';
+import { ShortcutHelp } from './ShortcutHelp';
+import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { LessonPreview } from './LessonPreview';
 import { LocalMigrationNotice, useLocalMigrationNotice } from './LocalMigrationNotice';
 import { ProjectsHome } from './ProjectsHome';
@@ -84,6 +86,7 @@ export default function LearningApp() {
   const [progress, setProgress] = useState(readProgress);
   const [dark, setDark] = useState(initialTheme);
   const [outlineOpen, setOutlineOpen] = useState(false);
+  const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [storageError, setStorageError] = useState(false);
   const [syncError, setSyncError] = useState(false);
   const syncRef = useRef<ProgressSyncController | null>(null);
@@ -209,6 +212,36 @@ export default function LearningApp() {
     else location.hash = hash;
   }
 
+  const workbenchActive = !!lesson && step?.kind === 'exercise' && !complete;
+  const shortcutsBlocked = shortcutHelpOpen || showPrompt;
+  useKeyboardShortcuts({
+    'g h': shortcutsBlocked ? undefined : () => go('#/home'),
+    'g c': shortcutsBlocked ? undefined : () => go('#/course'),
+    'g p': shortcutsBlocked ? undefined : () => go('#/projects'),
+    'g d': shortcutsBlocked ? undefined : () => go('#/challenge'),
+    '?': () => setShortcutHelpOpen(true),
+    Escape: () => {
+      if (shortcutHelpOpen) setShortcutHelpOpen(false);
+      else if (showPrompt) { setPromptDismissed(true); setPromptRequested(false); }
+      else if (outlineOpen) { setOutlineOpen(false); outlineButton.current?.focus(); }
+    },
+    r: workbenchActive && !shortcutsBlocked ? () => document.querySelector<HTMLButtonElement>('.academy-exercise-controls button[aria-label="Build and run sketch"]')?.click() : undefined,
+    '.': workbenchActive && !shortcutsBlocked ? () => {
+      const serialTab = document.querySelector<HTMLButtonElement>('.academy-exercise-workspace #serial-tab');
+      const drawer = document.querySelector('.academy-exercise-workspace .output-drawer-toggle');
+      // Selecting an already-open Serial tab toggles it closed; avoid that.
+      if (serialTab?.getAttribute('aria-selected') !== 'true' || drawer?.getAttribute('aria-expanded') !== 'true') serialTab?.click();
+    } : undefined,
+    '[': workbenchActive && !shortcutsBlocked ? () => {
+      const previous = lesson.steps[lesson.steps.indexOf(step) - 1];
+      if (previous) go(`#/learn/${lesson.id}/${previous.id}`);
+    } : undefined,
+    ']': workbenchActive && !shortcutsBlocked ? () => {
+      const next = lesson.steps[lesson.steps.indexOf(step) + 1];
+      if (next) go(`#/learn/${lesson.id}/${next.id}`);
+    } : undefined,
+  });
+
   function openLesson(id: string) {
     const selected = lessons.find(item => item.id === id);
     if (selected) go(`#/learn/${selected.id}/${lessonComplete(selected, progress) ? selected.steps[0].id : resumeStep(selected, progress)}`);
@@ -241,7 +274,8 @@ export default function LearningApp() {
   const activeLesson = lessons.find(item => item.id === progress.lessonId) ?? null;
   const activeStepId = activeLesson ? resumeStep(activeLesson, progress) : null;
   const activeLessonLink = authUser && activeLesson && progress.completedSteps.length > 0 ? { href: `#/learn/${activeLesson.id}/${activeStepId}`, label: activeLesson.title, title: `Resume ${activeLesson.title}` } : null;
-  const themeButton = <button className="icon-button academy-theme" onClick={() => setDark(value => !value)} aria-label={`Switch to ${dark ? 'light' : 'dark'} theme`} title={`Switch to ${dark ? 'light' : 'dark'} theme`}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button>;
+  const shortcutButton = <button className="icon-button" aria-label="Keyboard shortcuts" aria-keyshortcuts="?" title="Keyboard shortcuts (?)" onClick={() => setShortcutHelpOpen(true)}><Question size={19} /></button>;
+  const themeButton = <>{shortcutButton}<button className="icon-button academy-theme" onClick={() => setDark(value => !value)} aria-label={`Switch to ${dark ? 'light' : 'dark'} theme`} title={`Switch to ${dark ? 'light' : 'dark'} theme`}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button></>;
   const authMenu = <AuthMenu user={authUser} loading={authLoading} error={authError} onError={setAuthError} completedLessons={completedLessonCount} totalLessons={lessons.length} xp={localXp} />;
 
   return (
@@ -270,6 +304,8 @@ export default function LearningApp() {
           {authMenu}
         </header>
       )}
+      {route.view === 'landing' && <div className="academy-landing-shortcuts">{shortcutButton}</div>}
+      {shortcutHelpOpen && <ShortcutHelp onClose={() => setShortcutHelpOpen(false)} />}
       {storageError && <div className="academy-storage-notice" role="status">Browser storage is unavailable. You can keep learning, but progress and code may not survive a reload.</div>}
       {syncError && <div className="academy-storage-notice" role="status">Cloud sync is paused. You can keep working locally; we’ll retry automatically.</div>}
       {daily.syncPending && <div className="academy-storage-notice" role="status">Daily challenge cloud sync is paused. Results are saved on this device; reconnect or return to this tab to retry.</div>}
